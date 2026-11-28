@@ -3,14 +3,14 @@
 Generate a 400x300 PicPak weather card for Alameda, CA.
 
 Uses the U.S. National Weather Service API (no API key required).
-Cycles through a quote and kid-friendly joke based on the
-calendar day. The bottom section shows one item at a time.
+Alternates the bottom section between Daily Facts and ZenQuotes,
+using each source's current daily item.
 """
 
 import json
-import os
-import sys
+import re
 from datetime import datetime, timezone
+from html import unescape
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -72,16 +72,72 @@ def nws_forecast():
     return result
 
 
+def daily_fact():
+    # Daily Facts publishes a new, sourced fact each day and also exposes
+    # an RSS feed. Try the feed first, with a small HTML fallback in case
+    # the feed endpoint changes.
+    rss_urls = [
+        "https://www.todaysdailyfact.com/rss.xml",
+        "https://www.todaysdailyfact.com/feed.xml",
+        "https://www.todaysdailyfact.com/rss",
+    ]
+
+    for url in rss_urls:
+        try:
+            raw = fetch_text(url)
+            title_match = re.search(r"<title[^>]*>(.*?)</title>", raw, re.I | re.S)
+            if title_match:
+                title = clean_html(title_match.group(1))
+                if title and "daily facts" not in title.lower():
+                    return {"text": title, "author": "Daily Facts"}
+        except Exception:
+            pass
+
+    html = fetch_text("https://www.todaysdailyfact.com/")
+    headings = re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.I | re.S)
+    for heading in headings:
+        text = clean_html(heading)
+        if text and text.lower() not in {"fact of the day", "daily facts"}:
+            return {"text": text, "author": "Daily Facts"}
+
+    raise RuntimeError("Could not retrieve today's Daily Facts item")
+
+
+def zenquote():
+    data = get_json("https://zenquotes.io/api/today/")
+    if not data or not isinstance(data, list):
+        raise RuntimeError("ZenQuotes returned no daily quote")
+    item = data[0]
+    return {"text": item["q"], "author": item.get("a", "ZenQuotes")}
+
+
+def fetch_text(url):
+    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/xml"})
+    with urlopen(req, timeout=20) as r:
+        return r.read().decode("utf-8", errors="replace")
+
+
+def clean_html(value):
+    value = re.sub(r"<[^>]+>", "", value)
+    return unescape(" ".join(value.split())).strip()
+
+
 def load_content():
-    data = json.loads((ROOT / "data" / "content.json").read_text())
     from zoneinfo import ZoneInfo
+
     today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
-    modes = ["quote", "joke"]
-    mode = modes[today.toordinal() % len(modes)]
-    items = data[mode]
-    # Deterministic rotation through the selected collection, using Alameda's date.
-    index = today.toordinal() % len(items)
-    return mode, items[index]
+
+    # Alternate sources by calendar day: even days = Daily Facts,
+    # odd days = ZenQuotes. The selected source's own daily item is used,
+    # so rerunning the workflow on the same day keeps the same content.
+    if today.toordinal() % 2 == 0:
+        mode = "fact"
+        content = daily_fact()
+    else:
+        mode = "quote"
+        content = zenquote()
+
+    return mode, content
 
 
 def font(size, bold=False):
@@ -205,12 +261,9 @@ def draw_card(forecast, mode, content):
     d.line((8, 222, 392, 222), fill=BLACK, width=3)
 
     # All content types share the same centered body layout and typography.
-    if mode == "joke":
-        parts = [content["text"], content["answer"]]
-    else:
-        parts = [content["text"]]
-        if content.get("author"):
-            parts.append(f'— {content["author"]}')
+    parts = [content["text"]]
+    if content.get("author"):
+        parts.append(f'— {content["author"]}')
 
     # Wrap each joke/question/answer independently and use the largest font
     # that fits in the available bottom area.
