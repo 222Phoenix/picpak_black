@@ -85,10 +85,10 @@ def daily_fact():
     for url in rss_urls:
         try:
             raw = fetch_text(url)
-            title_match = re.search(r"<title[^>]*>(.*?)</title>", raw, re.I | re.S)
-            if title_match:
-                title = clean_html(title_match.group(1))
-                if title and "daily facts" not in title.lower():
+            item_match = re.search(r"<item\\b[^>]*>.*?<title[^>]*>(.*?)</title>", raw, re.I | re.S)
+            if item_match:
+                title = clean_html(item_match.group(1))
+                if title:
                     return {"text": title, "author": "Daily Facts"}
         except Exception:
             pass
@@ -108,7 +108,7 @@ def zenquote():
     if not data or not isinstance(data, list):
         raise RuntimeError("ZenQuotes returned no daily quote")
     item = data[0]
-    return {"text": item["q"], "author": item.get("a", "ZenQuotes")}
+    return {"text": item["q"], "author": f'{item.get("a", "Unknown")} · ZenQuotes.io'}
 
 
 def fetch_text(url):
