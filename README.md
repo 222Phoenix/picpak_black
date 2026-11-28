@@ -8,25 +8,32 @@ Every day the GitHub Action:
 
 1. Gets Alameda, California hourly weather from the National Weather Service API.
 2. Creates morning/noon/night weather rows with weather information.
-3. Selects one item from the daily fun-content pools: a trivia question, motivational quote, or kid-friendly joke.
-4. Saves the result as `docs/weather.png`.
-5. Creates a uniquely named image such as `weather-2026-11-27-123456789-1.png`.
-6. Updates `docs/latest.json` with the unique image URL.
-7. Commits the generated files and deploys them to GitHub Pages.
+3. Alternates the bottom section between a general-knowledge fact and a motivational quote.
+4. Fetches the selected day's content from its external source:
+   - **Daily Facts** — general-knowledge facts from Today's Daily Fact.
+   - **ZenQuotes** — a daily motivational quote.
+5. Saves the result as `docs/weather.png`.
+6. Creates a uniquely named image such as `weather-2026-11-27-123456789-1.png`.
+7. Updates `docs/latest.json` with the unique image URL.
+8. Commits the generated files and deploys them to GitHub Pages.
 
 ## Daily content
 
-The bottom section rotates among three content types:
+The bottom section alternates by Pacific calendar date:
 
-- **Fun Fact** — a trivia question with its answer.
-- **Motivation** — a motivational quote.
-- **Joke** — a kid-friendly joke.
+- **Even-numbered calendar days:** Daily Facts
+- **Odd-numbered calendar days:** ZenQuotes
 
-All three categories use the same centered heading and content layout.
+The generator uses the source's own daily item, so rerunning the workflow on the same day keeps the same fact or quote rather than selecting a random item.
 
-The generator selects the content type and entry based on the date, so the same date produces the same content.
+### Sources
 
-The content pools currently contain 500 trivia entries, 500 quotes, and 500 jokes.
+- **Daily Facts:** https://www.todaysdailyfact.com/
+- **ZenQuotes:** https://zenquotes.io/
+
+ZenQuotes attribution is included with the quote on the generated card.
+
+The old local quote, trivia, and joke collection has been removed from the repository. No static content pool is required.
 
 ## GitHub Pages and PicPak
 
