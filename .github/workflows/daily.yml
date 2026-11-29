@@ -97,9 +97,9 @@ jobs:
           import json, sys
           r = json.load(sys.stdin)
           if r.get("err_code", 0) != 0:
-              raise SystemExit(f"PicPak API error {r.get("err_code")}: {r.get("err_msg", "unknown error")}")
+              raise SystemExit(f"PicPak API error {r.get(\"err_code\")}: {r.get(\"err_msg\", \"unknown error\")}")
           data = r.get("data", {})
-          print(f"PicPak upload queued: content_id={data.get("content_id")}, slot={data.get("slot_no")}, status={data.get("status")}")
+          print(f"PicPak upload queued: content_id={data.get(\"content_id\")}, slot={data.get(\"slot_no\")}, status={data.get(\"status\")}")
           '
 
   deploy:
@@ -109,8 +109,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout updated image
+      - name: Check out the newly generated image from main
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
