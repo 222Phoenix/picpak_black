@@ -33,6 +33,7 @@ jobs:
       - name: Create uniquely named image and latest pointer
         id: publishinfo
         run: |
+          set -euo pipefail
           DATE="$(TZ=America/Los_Angeles date +%F)"
           VERSION="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           FILE="weather-${DATE}-${VERSION}.png"
@@ -42,10 +43,12 @@ jobs:
           # depend on GitHub Pages deployment timing.
           URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/$FILE"
 
+          # Stable for identical image content, but changes if the card changes.
+          IMAGE_HASH="$(sha256sum docs/weather.png | cut -c1-16)"
           printf '{\n  "date": "%s",\n  "image": "%s"\n}\n' "$DATE" "$URL" > docs/latest.json
           echo "image_url=$URL" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
-          echo "idempotency_key=weather-$DATE" >> "$GITHUB_OUTPUT"
+          echo "idempotency_key=weather-$DATE-$IMAGE_HASH" >> "$GITHUB_OUTPUT"
 
           {
             echo "## PicPak image"
@@ -70,6 +73,7 @@ jobs:
           git push
 
       - name: Push today's card to PicPak
+        continue-on-error: true
         env:
           PICPAK_API_BASE: https://api.picpak.org
           PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
@@ -78,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          response="$(curl -fsS --retry 2 --retry-delay 2 \
+          response="$(curl -sS --retry 2 --retry-delay 2 \
             "$PICPAK_API_BASE/v1/open/contents/image" \
             -H "Authorization: Bearer $PICPAK_API_KEY" \
             -H "Content-Type: application/json" \
