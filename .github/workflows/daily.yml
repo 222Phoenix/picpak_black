@@ -3,9 +3,9 @@ on:
     paths-ignore:
       - 'docs/**'
   schedule:
-    # Run at 00:05 Pacific every day. GitHub cron is UTC, so cover
-    # both PST and PDT.
-    - cron: "5 7,8 * * *"
+    # Run at 00:05 Pacific every day, year-round.
+    - cron: "5 0 * * *"
+      timezone: "America/Los_Angeles"
   workflow_dispatch:
 permissions:
   contents: write
