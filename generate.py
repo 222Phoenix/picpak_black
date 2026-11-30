@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 W, H = 400, 300
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
+PALE_YELLOW = (255, 247, 204)
 RED = (220, 0, 0)
 YELLOW = (255, 195, 0)
 
@@ -302,7 +303,7 @@ def icon_kind(period, short):
 
 
 def draw_card(forecast, mode, content):
-    img = Image.new("RGB", (W, H), WHITE)
+    img = Image.new("RGB", (W, H), PALE_YELLOW)
     d = ImageDraw.Draw(img)
 
     # Header
