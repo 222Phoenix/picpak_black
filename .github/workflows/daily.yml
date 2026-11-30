@@ -92,7 +92,7 @@ jobs:
           git diff --cached --quiet || git commit -m "Update daily weather card"
           git push
 
-      - name: Push today's card to PicPak
+      - name: Push today's card to PicPak (even-numbered days only)
         continue-on-error: true
         env:
           PICPAK_API_BASE: https://api.picpak.org
@@ -101,6 +101,11 @@ jobs:
           PICPAK_IDEMPOTENCY_KEY: ${{ steps.publishinfo.outputs.idempotency_key }}
         run: |
           set -euo pipefail
+          DAY="$(TZ=America/Los_Angeles date +%d)"
+          if (( 10#$DAY % 2 != 0 )); then
+            echo "Odd-numbered day: Google Photos owns today's PicPak slot."
+            exit 0
+          fi
 
           response="$(curl -sS --retry 2 --retry-delay 2 \
             "$PICPAK_API_BASE/v1/open/contents/image" \
