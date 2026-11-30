@@ -2,6 +2,7 @@ on:
   push:
     paths-ignore:
       - 'docs/**'
+      - 'fact_history.json'
   schedule:
     # Run at 00:05 Pacific every day, year-round.
     - cron: "5 0 * * *"
@@ -68,7 +69,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/weather.png docs/weather-*.png docs/latest.json
+          git add docs/weather.png docs/weather-*.png docs/latest.json fact_history.json
           git diff --cached --quiet || git commit -m "Update daily weather card"
           git push
 
