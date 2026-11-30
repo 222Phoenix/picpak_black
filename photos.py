@@ -27,6 +27,9 @@ def photo_urls(html):
     found, seen = [], set()
     for match in pattern.finditer(html):
         base = match.group(0).decode("utf-8", "ignore")
+        # Album HTML often embeds a thumbnail transform or query string.
+        # Strip it so we can request a consistent full-size rendition below.
+        base = base.split("?", 1)[0].split("=", 1)[0]
         if base not in seen:
             seen.add(base)
             found.append(base)
