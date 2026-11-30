@@ -3,8 +3,7 @@
 Generate a 400x300 PicPak weather card for Alameda, CA.
 
 Uses the U.S. National Weather Service API (no API key required).
-Alternates the bottom section between Daily Facts and Wikipedia's
-"On this day" historical events.
+Alternates the bottom section between Daily Facts and Smithsonian Magazine.
 """
 
 import json
@@ -103,28 +102,28 @@ def daily_fact():
     raise RuntimeError("Could not retrieve today's Daily Facts item")
 
 
-def wikipedia_on_this_day():
-    # Wikipedia's On This Day feed provides curated historical events
-    # for the current month/day. No API key is required.
-    from zoneinfo import ZoneInfo
+def smithsonian_fact():
+    # Smithsonian Magazine's public RSS feed provides factual science,
+    # history, nature, and culture articles. No API key is required.
+    raw = fetch_text("https://www.smithsonianmag.com/rss/latest_articles/")
+    try:
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise RuntimeError("Could not parse Smithsonian RSS feed") from exc
 
-    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
-    url = (
-        "https://en.wikipedia.org/api/rest_v1/feed/onthisday/"
-        f"selected/{today.month:02d}/{today.day:02d}"
-    )
-    data = get_json(url)
+    for item in root.findall(".//item"):
+        # Prefer the article summary; use the headline if no summary exists.
+        summary = clean_html(item.findtext("description") or "")
+        title = clean_html(item.findtext("title") or "")
+        text = summary or title
+        if text:
+            # Keep the e-paper card readable: use the first sentence when
+            # the feed summary contains multiple sentences.
+            sentence = re.split(r"(?<=[.!?])\\s+", text, maxsplit=1)[0]
+            return {"text": sentence or text, "author": "Smithsonian"}
 
-    events = data.get("selected") or data.get("events") or []
-    if not events:
-        raise RuntimeError("Wikipedia On This Day returned no events")
-
-    item = events[0]
-    text = clean_html(item.get("text", ""))
-    if not text:
-        raise RuntimeError("Wikipedia On This Day returned an empty event")
-
-    return {"text": text, "author": "Wikipedia · On This Day"}
+    raise RuntimeError("Smithsonian RSS feed contained no usable articles")
 
 
 def fetch_text(url):
@@ -144,15 +143,14 @@ def load_content():
     today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
 
     # Alternate factual sources by calendar day: even days = Daily Facts,
-    # odd days = Wikipedia On This Day. The selected source's own daily
-    # item is used, so rerunning the workflow on the same day keeps the
-    # same content.
+    # odd days = Smithsonian Magazine. The selected RSS item is used, so
+    # rerunning the workflow on the same day keeps the same content.
     if today.toordinal() % 2 == 0:
         mode = "fact"
         content = daily_fact()
     else:
-        mode = "history"
-        content = wikipedia_on_this_day()
+        mode = "smithsonian"
+        content = smithsonian_fact()
 
     return mode, content
 
