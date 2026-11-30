@@ -3,13 +3,13 @@ name: Google Photos PicPak
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 0,6,12,18 * * *"
+    # The PicPak advances one queued item per 24-hour refresh. Photos use
+    # odd-numbered Pacific dates; the weather card uses even-numbered dates.
+    - cron: "17 0 * * *"
       timezone: "America/Los_Angeles"
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   generate:
@@ -17,31 +17,98 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
+      - name: Decide whether today is a Google Photos day
+        id: day
+        run: |
+          DAY="$(TZ=America/Los_Angeles date +%d)"
+          if (( 10#$DAY % 2 == 1 )); then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "Even-numbered day: weather card owns today's PicPak slot."
+          fi
+
       - name: Set up Python
+        if: steps.day.outputs.publish == 'true'
         uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          python-version: "3.12"
+
       - name: Install Pillow
+        if: steps.day.outputs.publish == 'true'
         run: python -m pip install Pillow
+
       - name: Generate Google Photos image
+        if: steps.day.outputs.publish == 'true'
         run: python photos.py
-      - name: Create unique image
+
+      - name: Create unique image URL and idempotency key
+        if: steps.day.outputs.publish == 'true'
+        id: publishinfo
         run: |
+          set -euo pipefail
           DATE="$(TZ=America/Los_Angeles date +%F)"
           VERSION="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          cp docs/photos/latest.jpg "docs/photos/photo-${DATE}-${VERSION}.jpg"
+          FILE="photo-${DATE}-${VERSION}.jpg"
+          cp docs/photos/latest.jpg "docs/photos/${FILE}"
+          URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/photos/${FILE}"
+          IMAGE_HASH="$(sha256sum docs/photos/latest.jpg | cut -c1-16)"
+          echo "image_url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "idempotency_key=google-photos-${DATE}-${IMAGE_HASH}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Google Photos image"
+            echo ""
+            echo "Selected from the public shared album and prepared as a 400x300 PicPak image."
+            echo ""
+            echo "${URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Commit generated photo
+        if: steps.day.outputs.publish == 'true'
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/photos
-          git commit -m "Update Google Photos image" || exit 0
+          git commit -m "Update Google Photos PicPak image"
           git push
-      - name: Configure Pages
-        uses: actions/configure-pages@v5
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
-      - name: Deploy Pages
-        uses: actions/deploy-pages@v4
+
+      - name: Push photo to PicPak
+        if: steps.day.outputs.publish == 'true'
+        env:
+          PICPAK_API_BASE: https://api.picpak.org
+          PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
+          PICPAK_IMAGE_URL: ${{ steps.publishinfo.outputs.image_url }}
+          PICPAK_IDEMPOTENCY_KEY: ${{ steps.publishinfo.outputs.idempotency_key }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PICPAK_API_KEY:-}" ]; then
+            echo "PICPAK_API_KEY is not configured in GitHub Actions secrets." >&2
+            exit 1
+          fi
+
+          response="$(curl -fsS --retry 3 --retry-delay 5 \
+            "$PICPAK_API_BASE/v1/open/contents/image" \
+            -H "Authorization: Bearer $PICPAK_API_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Idempotency-Key: $PICPAK_IDEMPOTENCY_KEY" \
+            -H "User-Agent: picpak_black-github-actions/1.0" \
+            --data-binary @- <<JSON
+          {
+            "image_url": "$PICPAK_IMAGE_URL",
+            "type": "rendered",
+            "dither": "auto"
+          }
+          JSON
+          )"
+
+          echo "$response" | python -c '
+          import json, sys
+          r = json.load(sys.stdin)
+          if r.get("err_code", 0) != 0:
+              raise SystemExit("PicPak API error {}: {}".format(r.get("err_code"), r.get("err_msg", "unknown error")))
+          data = r.get("data", {})
+          print("PicPak upload queued: content_id={}, slot={}, status={}".format(
+              data.get("content_id"), data.get("slot_no"), data.get("status")))
+          '
