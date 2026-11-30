@@ -1,14 +1,4 @@
 on:
-  push:
-    paths-ignore:
-      - 'docs/**'
-      - 'fact_history.json'
-  schedule:
-    # Try several times each day. The first successful run creates the day's
-    # card; later runs reuse that same card, so a missed/delayed cron does not
-    # leave the day without a card. :17 also avoids the common top-of-hour load.
-    - cron: "17 0,3,6,9 * * *"
-      timezone: "America/Los_Angeles"
   workflow_dispatch:
 # Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
 concurrency:
@@ -97,44 +87,6 @@ jobs:
           git diff --cached --quiet || git commit -m "Update daily weather card"
           git push
 
-      - name: Push today's card to PicPak (even-numbered days only)
-        continue-on-error: true
-        env:
-          PICPAK_API_BASE: https://api.picpak.org
-          PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
-          PICPAK_IMAGE_URL: ${{ steps.publishinfo.outputs.image_url }}
-          PICPAK_IDEMPOTENCY_KEY: ${{ steps.publishinfo.outputs.idempotency_key }}
-        run: |
-          set -euo pipefail
-          DAY="$(TZ=America/Los_Angeles date +%d)"
-          if (( 10#$DAY % 2 != 0 )); then
-            echo "Odd-numbered day: Google Photos owns today's PicPak slot."
-            exit 0
-          fi
-
-          response="$(curl -sS --retry 2 --retry-delay 2 \
-            "$PICPAK_API_BASE/v1/open/contents/image" \
-            -H "Authorization: Bearer $PICPAK_API_KEY" \
-            -H "Content-Type: application/json" \
-            -H "Idempotency-Key: $PICPAK_IDEMPOTENCY_KEY" \
-            -H "User-Agent: picpak_black-github-actions/1.0" \
-            --data-binary @- <<JSON
-          {
-            "image_url": "$PICPAK_IMAGE_URL",
-            "type": "rendered",
-            "dither": "auto"
-          }
-          JSON
-          )"
-
-          echo "$response" | python -c '
-          import json, sys
-          r = json.load(sys.stdin)
-          if r.get("err_code", 0) != 0:
-              raise SystemExit(f"PicPak API error {r.get(\"err_code\")}: {r.get(\"err_msg\", \"unknown error\")}")
-          data = r.get("data", {})
-          print(f"PicPak upload queued: content_id={data.get(\"content_id\")}, slot={data.get(\"slot_no\")}, status={data.get(\"status\")}")
-          '
 
   deploy:
     needs: generate
