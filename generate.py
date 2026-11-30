@@ -3,8 +3,8 @@
 Generate a 400x300 PicPak weather card for Alameda, CA.
 
 Uses the U.S. National Weather Service API (no API key required).
-Alternates the bottom section between Daily Facts and ZenQuotes,
-using each source's current daily item.
+Alternates the bottom section between Daily Facts and Wikipedia's
+"On this day" historical events.
 """
 
 import json
@@ -103,12 +103,28 @@ def daily_fact():
     raise RuntimeError("Could not retrieve today's Daily Facts item")
 
 
-def zenquote():
-    data = get_json("https://zenquotes.io/api/today/")
-    if not data or not isinstance(data, list):
-        raise RuntimeError("ZenQuotes returned no daily quote")
-    item = data[0]
-    return {"text": item["q"], "author": f'{item.get("a", "Unknown")} · ZenQuotes.io'}
+def wikipedia_on_this_day():
+    # Wikipedia's On This Day feed provides curated historical events
+    # for the current month/day. No API key is required.
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    url = (
+        "https://en.wikipedia.org/api/rest_v1/feed/onthisday/"
+        f"selected/{today.month:02d}/{today.day:02d}"
+    )
+    data = get_json(url)
+
+    events = data.get("selected") or data.get("events") or []
+    if not events:
+        raise RuntimeError("Wikipedia On This Day returned no events")
+
+    item = events[0]
+    text = clean_html(item.get("text", ""))
+    if not text:
+        raise RuntimeError("Wikipedia On This Day returned an empty event")
+
+    return {"text": text, "author": "Wikipedia · On This Day"}
 
 
 def fetch_text(url):
@@ -127,15 +143,16 @@ def load_content():
 
     today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
 
-    # Alternate sources by calendar day: even days = Daily Facts,
-    # odd days = ZenQuotes. The selected source's own daily item is used,
-    # so rerunning the workflow on the same day keeps the same content.
+    # Alternate factual sources by calendar day: even days = Daily Facts,
+    # odd days = Wikipedia On This Day. The selected source's own daily
+    # item is used, so rerunning the workflow on the same day keeps the
+    # same content.
     if today.toordinal() % 2 == 0:
         mode = "fact"
         content = daily_fact()
     else:
-        mode = "quote"
-        content = zenquote()
+        mode = "history"
+        content = wikipedia_on_this_day()
 
     return mode, content
 
