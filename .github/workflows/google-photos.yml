@@ -3,8 +3,7 @@ name: Google Photos PicPak
 on:
   workflow_dispatch:
   schedule:
-    # The PicPak advances one queued item per 24-hour refresh. Photos use
-    # odd-numbered Pacific dates; the weather card uses even-numbered dates.
+    # Temporary test mode: Google Photos is the only scheduled PicPak image.
     - cron: "17 0 * * *"
       timezone: "America/Los_Angeles"
 
@@ -23,33 +22,18 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Decide whether today is a Google Photos day
-        id: day
-        run: |
-          DAY="$(TZ=America/Los_Angeles date +%d)"
-          if (( 10#$DAY % 2 == 1 )); then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Even-numbered day: weather card owns today's PicPak slot."
-          fi
-
       - name: Set up Python
-        if: steps.day.outputs.publish == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install Pillow
-        if: steps.day.outputs.publish == 'true'
         run: python -m pip install Pillow
 
       - name: Generate Google Photos image
-        if: steps.day.outputs.publish == 'true'
         run: python photos.py
 
       - name: Create unique image URL and idempotency key
-        if: steps.day.outputs.publish == 'true'
         id: publishinfo
         run: |
           set -euo pipefail
@@ -70,7 +54,6 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Commit generated photo
-        if: steps.day.outputs.publish == 'true'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -80,7 +63,6 @@ jobs:
           git push
 
       - name: Push photo to PicPak
-        if: steps.day.outputs.publish == 'true'
         env:
           PICPAK_API_BASE: https://api.picpak.org
           PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
