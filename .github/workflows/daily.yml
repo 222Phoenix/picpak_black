@@ -4,8 +4,10 @@ on:
       - 'docs/**'
       - 'fact_history.json'
   schedule:
-    # Run at 00:05 Pacific every day, year-round.
-    - cron: "5 0 * * *"
+    # Try several times each day. The first successful run creates the day's
+    # card; later runs reuse that same card, so a missed/delayed cron does not
+    # leave the day without a card. :17 also avoids the common top-of-hour load.
+    - cron: "17 0,3,6,9 * * *"
       timezone: "America/Los_Angeles"
   workflow_dispatch:
 permissions:
@@ -29,20 +31,37 @@ jobs:
         run: pip install Pillow
 
       - name: Generate today's card
-        run: python generate.py
+        run: |
+          set -euo pipefail
+          DATE="$(TZ=America/Los_Angeles date +%F)"
+          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
+          if [ -n "${EXISTING}" ]; then
+            echo "Today's card already exists: ${EXISTING}"
+            cp "${EXISTING}" docs/weather.png
+          else
+            python generate.py
+          fi
 
       - name: Create uniquely named image and latest pointer
         id: publishinfo
         run: |
           set -euo pipefail
           DATE="$(TZ=America/Los_Angeles date +%F)"
-          VERSION="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          FILE="weather-${DATE}-${VERSION}.png"
-          cp docs/weather.png "docs/$FILE"
+          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
+
+          if [ -n "${EXISTING}" ]; then
+            FILE="$(basename "${EXISTING}")"
+            cp "${EXISTING}" docs/weather.png
+            echo "Reusing today's existing card: ${FILE}"
+          else
+            VERSION="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            FILE="weather-${DATE}-${VERSION}.png"
+            cp docs/weather.png "docs/${FILE}"
+          fi
 
           # Use the raw GitHub URL for PicPak: it is public and does not
           # depend on GitHub Pages deployment timing.
-          URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/$FILE"
+          URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/${FILE}"
 
           # Stable for identical image content, but changes if the card changes.
           IMAGE_HASH="$(sha256sum docs/weather.png | cut -c1-16)"
