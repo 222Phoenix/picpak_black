@@ -6,8 +6,11 @@ Uses the U.S. National Weather Service API (no API key required).
 Alternates the bottom section between Daily Facts and Smithsonian Magazine.
 """
 
+import difflib
+import hashlib
 import json
 import re
+import unicodedata
 from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
@@ -23,6 +26,9 @@ YELLOW = (255, 195, 0)
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "docs" / "weather.png"
+FACT_HISTORY = ROOT / "fact_history.json"
+FACT_HISTORY_LIMIT = 365
+FACT_SIMILARITY_THRESHOLD = 0.88
 
 USER_AGENT = "picpak-weather-github-action/1.0 (GitHub Actions)"
 LAT, LON = 37.7652, -122.2416  # Alameda, CA
@@ -71,59 +77,158 @@ def nws_forecast():
     return result
 
 
-def daily_fact():
-    # Daily Facts publishes a new, sourced fact each day and also exposes
-    # an RSS feed. Try the feed first, with a small HTML fallback in case
-    # the feed endpoint changes.
+def daily_fact_candidates():
+    """Return several Daily Facts entries so repeats can be skipped."""
+    import xml.etree.ElementTree as ET
+
     rss_urls = [
         "https://www.todaysdailyfact.com/rss.xml",
         "https://www.todaysdailyfact.com/feed.xml",
         "https://www.todaysdailyfact.com/rss",
     ]
-
     for url in rss_urls:
         try:
-            raw = fetch_text(url)
-            item_match = re.search(r"<item\\b[^>]*>.*?<title[^>]*>(.*?)</title>", raw, re.I | re.S)
-            if item_match:
-                title = clean_html(item_match.group(1))
+            root = ET.fromstring(fetch_text(url))
+            candidates = []
+            for item in root.findall(".//item"):
+                title = clean_html(item.findtext("title") or "")
                 if title:
-                    return {"text": title, "author": "Daily Facts"}
+                    candidates.append({"text": title, "author": "Daily Facts", "source": "Daily Facts"})
+            if candidates:
+                return candidates
         except Exception:
-            pass
+            continue
 
+    # Fallback to the site's current headline if its RSS feed is unavailable.
     html = fetch_text("https://www.todaysdailyfact.com/")
     headings = re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.I | re.S)
     for heading in headings:
         text = clean_html(heading)
         if text and text.lower() not in {"fact of the day", "daily facts"}:
-            return {"text": text, "author": "Daily Facts"}
+            return [{"text": text, "author": "Daily Facts", "source": "Daily Facts"}]
+    raise RuntimeError("Could not retrieve Daily Facts entries")
 
-    raise RuntimeError("Could not retrieve today's Daily Facts item")
 
+def smithsonian_fact_candidates():
+    """Return multiple recent Smithsonian RSS items, newest first."""
+    import xml.etree.ElementTree as ET
 
-def smithsonian_fact():
-    # Smithsonian Magazine's public RSS feed provides factual science,
-    # history, nature, and culture articles. No API key is required.
     raw = fetch_text("https://www.smithsonianmag.com/rss/latest_articles/")
     try:
-        import xml.etree.ElementTree as ET
         root = ET.fromstring(raw)
     except ET.ParseError as exc:
         raise RuntimeError("Could not parse Smithsonian RSS feed") from exc
 
+    candidates = []
     for item in root.findall(".//item"):
-        # Prefer the article summary; use the headline if no summary exists.
         summary = clean_html(item.findtext("description") or "")
         title = clean_html(item.findtext("title") or "")
         text = summary or title
-        if text:
-            # Keep the e-paper card readable: use the first sentence when
-            # the feed summary contains multiple sentences.
-            sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
-            return {"text": sentence or text, "author": "Smithsonian"}
+        if not text:
+            continue
+        # Prefer a complete first sentence for the compact e-paper display.
+        sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
+        text = sentence or text
+        candidates.append({"text": text, "author": "Smithsonian", "source": "Smithsonian"})
+    if not candidates:
+        raise RuntimeError("Smithsonian RSS feed contained no usable articles")
+    return candidates
 
-    raise RuntimeError("Smithsonian RSS feed contained no usable articles")
+
+def normalize_fact(text):
+    """Normalize punctuation/spacing so cosmetic changes do not evade dedupe."""
+    value = unicodedata.normalize("NFKD", str(text)).casefold()
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return " ".join(value.split())
+
+
+def fact_fingerprint(text):
+    return hashlib.sha256(normalize_fact(text).encode("utf-8")).hexdigest()
+
+
+def load_fact_history():
+    if not FACT_HISTORY.exists():
+        return []
+    try:
+        data = json.loads(FACT_HISTORY.read_text(encoding="utf-8"))
+        entries = data.get("facts", []) if isinstance(data, dict) else []
+        return entries if isinstance(entries, list) else []
+    except (OSError, json.JSONDecodeError):
+        # Do not silently overwrite a damaged history file.
+        raise RuntimeError(f"Could not read fact history: {FACT_HISTORY}")
+
+
+def is_duplicate_fact(candidate, history):
+    text = candidate["text"]
+    normalized = normalize_fact(text)
+    if not normalized:
+        return True
+    fingerprint = fact_fingerprint(text)
+    for old in history:
+        old_text = old.get("text", "")
+        if old.get("sha256") == fingerprint:
+            return True
+        old_normalized = normalize_fact(old_text)
+        if not old_normalized:
+            continue
+        # Sequence similarity catches minor rewrites/reordering.
+        if difflib.SequenceMatcher(None, normalized, old_normalized).ratio() >= FACT_SIMILARITY_THRESHOLD:
+            return True
+        # Token overlap catches short paraphrases where sequence order differs.
+        new_words, old_words = set(normalized.split()), set(old_normalized.split())
+        if min(len(new_words), len(old_words)) >= 6:
+            overlap = len(new_words & old_words) / len(new_words | old_words)
+            if overlap >= 0.82:
+                return True
+    return False
+
+
+def choose_fresh_fact(preferred_mode):
+    """Try the preferred source first, then the alternate source."""
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    history = load_fact_history()
+    source_order = (
+        [("Daily Facts", daily_fact_candidates), ("Smithsonian", smithsonian_fact_candidates)]
+        if preferred_mode == "fact"
+        else [("Smithsonian", smithsonian_fact_candidates), ("Daily Facts", daily_fact_candidates)]
+    )
+
+    errors = []
+    for source_name, fetch_candidates in source_order:
+        try:
+            candidates = fetch_candidates()
+        except Exception as exc:
+            errors.append(f"{source_name}: {exc}")
+            continue
+        for candidate in candidates:
+            if is_duplicate_fact(candidate, history):
+                continue
+            candidate["date"] = today
+            candidate["sha256"] = fact_fingerprint(candidate["text"])
+            history.append(candidate)
+            history = history[-FACT_HISTORY_LIMIT:]
+            FACT_HISTORY.write_text(
+                json.dumps({"version": 1, "facts": history}, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            mode = "fact" if source_name == "Daily Facts" else "smithsonian"
+            return mode, candidate
+
+    detail = "; ".join(errors)
+    raise RuntimeError("No unused fact found in either source. " + detail)
+
+
+def load_content():
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    # Keep the established even/odd source rotation, with automatic fallback
+    # to the other source whenever the preferred feed has only old facts.
+    preferred_mode = "fact" if today.toordinal() % 2 == 0 else "smithsonian"
+    return choose_fresh_fact(preferred_mode)
 
 
 def fetch_text(url):
