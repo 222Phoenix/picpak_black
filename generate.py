@@ -242,22 +242,6 @@ def clean_html(value):
     return unescape(" ".join(value.split())).strip()
 
 
-def load_content():
-    from zoneinfo import ZoneInfo
-
-    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
-
-    # Alternate factual sources by calendar day: even days = Daily Facts,
-    # odd days = Smithsonian Magazine. The selected RSS item is used, so
-    # rerunning the workflow on the same day keeps the same content.
-    if today.toordinal() % 2 == 0:
-        mode = "fact"
-        content = daily_fact()
-    else:
-        mode = "smithsonian"
-        content = smithsonian_fact()
-
-    return mode, content
 
 
 def font(size, bold=False):
