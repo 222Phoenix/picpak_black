@@ -120,7 +120,7 @@ def smithsonian_fact():
         if text:
             # Keep the e-paper card readable: use the first sentence when
             # the feed summary contains multiple sentences.
-            sentence = re.split(r"(?<=[.!?])\\s+", text, maxsplit=1)[0]
+            sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0]
             return {"text": sentence or text, "author": "Smithsonian"}
 
     raise RuntimeError("Smithsonian RSS feed contained no usable articles")
