@@ -1,6 +1,9 @@
 name: Google Photos PicPak
 
 on:
+  push:
+    paths:
+      - '.github/workflows/google-photos.yml'
   workflow_dispatch:
   schedule:
     # Temporary test mode: Google Photos is the only scheduled PicPak image.
