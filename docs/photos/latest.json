@@ -1,0 +1,40 @@
+{
+  "date": "2026-11-30",
+  "album_photo_count": 93,
+  "batch_size": 8,
+  "photos": [
+    {
+      "file": "photo-01.jpg",
+      "sha256": "ccefcd9e7d25ffeb230820bd8fc7a12a3b9e4edf50d65dfd3ca44c3cdee377cb"
+    },
+    {
+      "file": "photo-02.jpg",
+      "sha256": "458e0c8cddfa547a5b1ef56f3295c28bbbcd68e0391934a7e203321ff2cfc3dd"
+    },
+    {
+      "file": "photo-03.jpg",
+      "sha256": "ec3bdadd1cd62d849896188eb5a34b8f9a583cb5f3b5d39803fe54e78d8e2580"
+    },
+    {
+      "file": "photo-04.jpg",
+      "sha256": "9e431775d5feae59745e7d05b0c14cd76e96f0863347a4168995e4c37ae26ba6"
+    },
+    {
+      "file": "photo-05.jpg",
+      "sha256": "48190202c2c3a652d2fe1ab7c98fc28d9c7e185545392eec765c4887a0ccfa7a"
+    },
+    {
+      "file": "photo-06.jpg",
+      "sha256": "1a1c5bdd877f33a3a4567b847f1ef7cc07c4ce9f8f7fd3a5420b1b1084043084"
+    },
+    {
+      "file": "photo-07.jpg",
+      "sha256": "9c383e24b72842d7527e96ef7a2255f7a47fd46f9acc4cef0fcd73647cb5dc8c"
+    },
+    {
+      "file": "photo-08.jpg",
+      "sha256": "8d451024bb659baf71a84b500117e9bd3f579c36064d119142cbf7c8336ba6a4"
+    }
+  ],
+  "source": "Google Photos shared album"
+}
