@@ -8,6 +8,11 @@ on:
     - cron: "17 0 * * *"
       timezone: "America/Los_Angeles"
 
+# Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
+concurrency:
+  group: picpak-black-main
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
