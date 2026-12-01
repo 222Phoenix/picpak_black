@@ -3,7 +3,7 @@
 Generate a 400x300 PicPak weather card for Alameda, CA.
 
 Uses the U.S. National Weather Service API (no API key required).
-Alternates the bottom section between Daily Facts and Smithsonian Magazine.
+Rotates the bottom section across five daily-fact sources.
 """
 
 import difflib
