@@ -87,18 +87,24 @@ def detect_subjects(src):
     subjects = []
 
     # Face boxes receive the highest crop priority.
-    cascade = cv2.CascadeClassifier(
-        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    face_cascades = (
+        "haarcascade_frontalface_default.xml",
+        "haarcascade_profileface.xml",
     )
-    faces = cascade.detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)
-    )
-    for x, y, box_w, box_h in faces:
-        subjects.append((
-            int(x * scale_back), int(y * scale_back),
-            int((x + box_w) * scale_back), int((y + box_h) * scale_back),
-            12.0, "face",
-        ))
+    for cascade_name in face_cascades:
+        cascade = cv2.CascadeClassifier(cv2.data.haarcascades + cascade_name)
+        for view, mirrored in ((gray, False), (cv2.flip(gray, 1), True)):
+            faces = cascade.detectMultiScale(
+                view, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)
+            )
+            for x, y, box_w, box_h in faces:
+                if mirrored:
+                    x = gray.shape[1] - x - box_w
+                subjects.append((
+                    int(x * scale_back), int(y * scale_back),
+                    int((x + box_w) * scale_back), int((y + box_h) * scale_back),
+                    12.0, "face",
+                ))
 
     # HOG's built-in person detector helps keep full bodies in frame.
     hog = cv2.HOGDescriptor()
