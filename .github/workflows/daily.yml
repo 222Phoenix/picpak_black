@@ -17,7 +17,8 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - name: Run only at 12:01 AM Pacific
+      - name: Run only at 12:01 AM Pacific (scheduled runs)
+        if: github.event_name == 'schedule'
         run: |
           set -euo pipefail
           if [ "$(TZ=America/Los_Angeles date +%H:%M)" != "00:01" ]; then
