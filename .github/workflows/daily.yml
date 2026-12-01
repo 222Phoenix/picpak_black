@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           DATE="$(TZ=America/Los_Angeles date +%F)"
           EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
-          if [ -n "${EXISTING}" ]; then
+          if [ -n "${EXISTING}" ] && [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]; then
             echo "Today's card already exists: ${EXISTING}"
             cp "${EXISTING}" docs/weather.png
             cp "${EXISTING}" docs/daily.png
@@ -57,7 +57,7 @@ jobs:
           DATE="$(TZ=America/Los_Angeles date +%F)"
           EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
 
-          if [ -n "${EXISTING}" ]; then
+          if [ -n "${EXISTING}" ] && [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]; then
             FILE="$(basename "${EXISTING}")"
             cp "${EXISTING}" docs/weather.png
             echo "Reusing today's existing card: ${FILE}"
