@@ -3,7 +3,6 @@ name: Google Photos PicPak
 on:
   push:
     paths:
-      - '.github/workflows/google-photos.yml'
       - 'photos.py'
   workflow_dispatch:
   schedule:
@@ -30,8 +29,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Pillow
-        run: python -m pip install Pillow opencv-python-headless
+      - name: Install image-processing dependencies
+        run: python -m pip install Pillow opencv-python-headless==4.11.0.86
 
       - name: Generate a random Google Photos batch
         run: python photos.py
