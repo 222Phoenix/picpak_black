@@ -13,6 +13,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import cv2
+import numpy as np
 from PIL import Image, ImageOps
 
 W, H = 400, 300
@@ -68,13 +70,112 @@ def download_photo(base):
     raise RuntimeError("Google Photos rejected this image URL. Tried size variants: " + "; ".join(errors))
 
 
-def save_fit(raw, destination):
-    with Image.open(BytesIO(raw)) as src:
-        src = ImageOps.exif_transpose(src).convert("RGB")
-        fitted = ImageOps.contain(src, (W, H), method=Image.Resampling.LANCZOS)
-        canvas = Image.new("RGB", (W, H), "white")
-        canvas.paste(fitted, ((W - fitted.width) // 2, (H - fitted.height) // 2))
-        canvas.save(destination, "JPEG", quality=92, optimize=True)
+def detect_subjects(src):
+    """Return face and upright-person boxes in original-image coordinates."""
+    width, height = src.size
+    scale = min(1.0, 1200.0 / max(width, height))
+    if scale < 1.0:
+        analysis = cv2.resize(
+            np.asarray(src), None, fx=scale, fy=scale,
+            interpolation=cv2.INTER_AREA,
+        )
+    else:
+        analysis = np.asarray(src)
+
+    gray = cv2.cvtColor(analysis, cv2.COLOR_RGB2GRAY)
+    scale_back = 1.0 / scale
+    subjects = []
+
+    # Face boxes receive the highest crop priority.
+    cascade = cv2.CascadeClassifier(
+        cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+    )
+    faces = cascade.detectMultiScale(
+        gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)
+    )
+    for x, y, box_w, box_h in faces:
+        subjects.append((
+            int(x * scale_back), int(y * scale_back),
+            int((x + box_w) * scale_back), int((y + box_h) * scale_back),
+            12.0, "face",
+        ))
+
+    # HOG's built-in person detector helps keep full bodies in frame.
+    hog = cv2.HOGDescriptor()
+    hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
+    people, _weights = hog.detectMultiScale(
+        analysis, winStride=(8, 8), padding=(8, 8), scale=1.05
+    )
+    for x, y, box_w, box_h in people:
+        subjects.append((
+            int(x * scale_back), int(y * scale_back),
+            int((x + box_w) * scale_back), int((y + box_h) * scale_back),
+            4.0, "person",
+        ))
+    return subjects
+
+
+def choose_crop(src, subjects):
+    """Choose a full-bleed 4:3 crop that retains detected people and faces."""
+    width, height = src.size
+    target_ratio = W / H
+
+    if width / height > target_ratio:
+        crop_w, crop_h = int(round(height * target_ratio)), height
+        axis, crop_length, limit = "x", crop_w, width - crop_w
+    else:
+        crop_w, crop_h = width, int(round(width / target_ratio))
+        axis, crop_length, limit = "y", crop_h, height - crop_h
+
+    if limit <= 0:
+        return (0, 0, width, height)
+
+    # Candidate offsets align the crop with subject centers and edges.
+    candidates = {0, limit, limit // 2}
+    intervals = []
+    for x0, y0, x1, y1, weight, kind in subjects:
+        start, end = (x0, x1) if axis == "x" else (y0, y1)
+        intervals.append((start, end, weight, kind))
+        for offset in (start, end - crop_length, (start + end) // 2 - crop_length // 2):
+            candidates.add(max(0, min(limit, int(offset))))
+
+    # Midpoints help balance two or more people in a group photo.
+    centers = [(a + b) / 2 for a, b, _weight, _kind in intervals]
+    for i, first in enumerate(centers):
+        for second in centers[i + 1:]:
+            candidates.add(max(0, min(limit, int((first + second) / 2 - crop_length / 2))))
+
+    def score(offset):
+        total = 0.0
+        for start, end, weight, kind in intervals:
+            overlap = max(0, min(end, offset + crop_length) - max(start, offset))
+            coverage = overlap / max(1, end - start)
+            total += weight * coverage
+        # Prefer the centered crop when subject coverage is otherwise equal.
+        center_bias = 0.001 * (
+            1 - abs(offset - limit / 2) / max(1, limit / 2)
+        )
+        return total + center_bias
+
+    best = max(candidates, key=score)
+    if axis == "x":
+        return (best, 0, best + crop_w, height)
+    return (0, best, width, best + crop_h)
+
+
+def save_smart_crop(raw, destination):
+    with Image.open(BytesIO(raw)) as image:
+        src = ImageOps.exif_transpose(image).convert("RGB")
+        subjects = detect_subjects(src)
+        crop = choose_crop(src, subjects)
+        framed = src.crop(crop).resize((W, H), Image.Resampling.LANCZOS)
+        framed.save(destination, "JPEG", quality=94, optimize=True)
+        return {
+            "detected_faces": sum(1 for item in subjects if item[5] == "face"),
+            "detected_people": sum(1 for item in subjects if item[5] == "person"),
+            "crop_box": list(crop),
+            "source_size": list(src.size),
+        }
 
 
 def main():
@@ -94,10 +195,11 @@ def main():
     for number, url in enumerate(selected, start=1):
         raw = download_photo(url)
         filename = f"photo-{number:02d}.jpg"
-        save_fit(raw, OUT_DIR / filename)
+        framing = save_smart_crop(raw, OUT_DIR / filename)
         manifest.append({
             "file": filename,
             "sha256": hashlib.sha256((OUT_DIR / filename).read_bytes()).hexdigest(),
+            "framing": framing,
         })
         print(f"Prepared photo {number}/{len(selected)}: {filename}")
 
