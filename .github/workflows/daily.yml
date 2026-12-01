@@ -1,4 +1,7 @@
 on:
+  schedule:
+    - cron: "1 7 * * *"
+    - cron: "1 8 * * *"
   workflow_dispatch:
 # Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
 concurrency:
@@ -14,6 +17,13 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
+      - name: Run only at 12:01 AM Pacific
+        run: |
+          set -euo pipefail
+          if [ "$(TZ=America/Los_Angeles date +%H:%M)" != "00:01" ]; then
+            echo "Not 12:01 AM Pacific; this scheduled run is the DST alternate."
+            exit 0
+          fi
       - name: Check out repository
         uses: actions/checkout@v4
 
@@ -33,8 +43,10 @@ jobs:
           if [ -n "${EXISTING}" ]; then
             echo "Today's card already exists: ${EXISTING}"
             cp "${EXISTING}" docs/weather.png
+            cp "${EXISTING}" docs/daily.png
           else
             python generate.py
+            cp docs/weather.png docs/daily.png
           fi
 
       - name: Create uniquely named image and latest pointer
@@ -83,7 +95,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/weather.png docs/weather-*.png docs/latest.json fact_history.json
+          git add docs/weather.png docs/daily.png docs/weather-*.png docs/latest.json fact_history.json
           git diff --cached --quiet || git commit -m "Update daily weather card"
           git push
 
