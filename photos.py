@@ -226,8 +226,9 @@ def main():
         })
         print(f"Prepared photo {number}/{len(selected)}: {filename}")
 
-    # Keep a convenient preview of the first photo.
+    # Keep convenient stable previews.
     (OUT_DIR / "latest.jpg").write_bytes((OUT_DIR / manifest[0]["file"]).read_bytes())
+    (ROOT / "docs" / "gphotos.jpg").write_bytes((OUT_DIR / manifest[0]["file"]).read_bytes())
     (OUT_DIR / "latest.json").write_text(
         json.dumps({
             "date": date,
