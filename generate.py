@@ -310,7 +310,7 @@ def choose_fresh_fact():
             history.append(candidate)
             history = history[-FACT_HISTORY_LIMIT:]
             FACT_HISTORY.write_text(
-                json.dumps({"version": 1, "facts": history}, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps({"version": 1, "facts": history}, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
             return "fact", candidate
