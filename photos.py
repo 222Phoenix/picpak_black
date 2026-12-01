@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 W, H = 400, 300
-BATCH_SIZE = 6
+BATCH_SIZE = 6  # Six images for each three-hour refresh window
 ROOT = Path(__file__).resolve().parent
 OUT_DIR = ROOT / "docs" / "photos"
 ALBUM_URL = "https://photos.google.com/share/AF1QipNS5g7F5YcqpyA3r-G6gfoRUhVi4lEYkPyVYZ9a2dLrmUYhGirAtVJGL2xK9X5y5A?key=b3poaEpZRUhjMVZWZmZLLXB0aG5xYjN3VVZYWDhn"
