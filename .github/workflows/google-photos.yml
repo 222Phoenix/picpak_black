@@ -6,8 +6,8 @@ on:
       - 'photos.py'
   workflow_dispatch:
   schedule:
-    - cron: "0 */3 * * *"
-      timezone: "America/Los_Angeles"
+    - cron: "1 7 * * *"
+    - cron: "1 8 * * *"
 
 # Keep this batch together and serialize it against other repo writers.
 concurrency:
@@ -21,6 +21,14 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
+      - name: Run only at 12:01 AM Pacific
+        run: |
+          set -euo pipefail
+          if [ "$(TZ=America/Los_Angeles date +%H:%M)" != "00:01" ]; then
+            echo "Not 12:01 AM Pacific; this scheduled run is the DST alternate."
+            exit 0
+          fi
+
       - name: Check out repository
         uses: actions/checkout@v4
 
@@ -41,6 +49,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/photos
+          git add docs/photos/gphotos.jpg
           git commit -m "Update random Google Photos batch"
           # Another repo update can land after checkout; rebase before pushing.
           git pull --rebase origin main
