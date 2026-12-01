@@ -78,8 +78,18 @@ def nws_forecast():
     return result
 
 
+def _short_fact(text, limit=220):
+    text = clean_html(text)
+    text = re.sub(r"\\s+", " ", text).strip()
+    if len(text) > limit:
+        # Keep a complete opening sentence when possible.
+        sentence = re.split(r"(?<=[.!?])\\s+", text, maxsplit=1)[0].strip()
+        text = sentence if 45 <= len(sentence) <= limit else text[:limit - 1].rsplit(" ", 1)[0] + "…"
+    return text
+
+
 def daily_fact_candidates():
-    """Return several Daily Facts entries so repeats can be skipped."""
+    """Existing Daily Facts source; try its feeds, then its homepage."""
     import xml.etree.ElementTree as ET
 
     rss_urls = [
@@ -93,47 +103,127 @@ def daily_fact_candidates():
             candidates = []
             for item in root.findall(".//item"):
                 title = clean_html(item.findtext("title") or "")
-                if title:
-                    candidates.append({"text": title, "author": "Daily Facts", "source": "Daily Facts"})
+                description = clean_html(item.findtext("description") or "")
+                fact = _short_fact(description or title)
+                if fact:
+                    candidates.append({"text": fact, "author": "Daily Facts", "source": "Daily Facts"})
             if candidates:
                 return candidates
         except Exception:
             continue
 
-    # Fallback to the site's current headline if its RSS feed is unavailable.
     html = fetch_text("https://www.todaysdailyfact.com/")
-    headings = re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.I | re.S)
+    headings = re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", html, re.I | re.S)
     for heading in headings:
-        text = clean_html(heading)
-        if text and text.lower() not in {"fact of the day", "daily facts"}:
-            return [{"text": text, "author": "Daily Facts", "source": "Daily Facts"}]
+        fact = _short_fact(heading)
+        if fact and fact.lower() not in {"fact of the day", "daily facts"}:
+            return [{"text": fact, "author": "Daily Facts", "source": "Daily Facts"}]
     raise RuntimeError("Could not retrieve Daily Facts entries")
 
 
-def smithsonian_fact_candidates():
-    """Return multiple recent Smithsonian RSS items, newest first."""
+def fun_fact_of_the_day_candidates():
+    """Read the site's published RSS feed, newest entries first."""
     import xml.etree.ElementTree as ET
 
-    raw = fetch_text("https://www.smithsonianmag.com/rss/latest_articles/")
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError as exc:
-        raise RuntimeError("Could not parse Smithsonian RSS feed") from exc
-
+    root = ET.fromstring(fetch_text("https://funfactoftheday.org/feed.xml"))
     candidates = []
     for item in root.findall(".//item"):
-        summary = clean_html(item.findtext("description") or "")
         title = clean_html(item.findtext("title") or "")
-        text = summary or title
-        if not text:
-            continue
-        # Prefer a complete first sentence for the compact e-paper display.
-        sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
-        text = sentence or text
-        candidates.append({"text": text, "author": "Smithsonian", "source": "Smithsonian"})
+        description = clean_html(item.findtext("description") or "")
+        fact = _short_fact(description or title)
+        if fact:
+            candidates.append({"text": fact, "author": "Fun Fact of the Day", "source": "Fun Fact of the Day"})
     if not candidates:
-        raise RuntimeError("Smithsonian RSS feed contained no usable articles")
+        raise RuntimeError("Fun Fact of the Day RSS feed contained no usable facts")
     return candidates
+
+
+def who_knew_daily_candidates():
+    """Use the daily archive; it exposes today's and recent sourced facts."""
+    from html.parser import HTMLParser
+
+    class HeadingParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.in_heading = False
+            self.parts = []
+            self.facts = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag.lower() in ("h2", "h3"):
+                self.in_heading = True
+                self.parts = []
+
+        def handle_endtag(self, tag):
+            if tag.lower() in ("h2", "h3") and self.in_heading:
+                value = _short_fact(" ".join(self.parts))
+                if value:
+                    self.facts.append(value)
+                self.in_heading = False
+                self.parts = []
+
+        def handle_data(self, data):
+            if self.in_heading:
+                self.parts.append(data)
+
+    parser = HeadingParser()
+    parser.feed(fetch_text("https://whoknewdaily.com/daily/"))
+    candidates = []
+    for fact in parser.facts:
+        if len(fact) >= 35 and fact.lower() not in {"fact of the day", "browse by month", "the last two weeks"}:
+            candidates.append({"text": fact, "author": "Who Knew Daily", "source": "Who Knew Daily"})
+    if not candidates:
+        raise RuntimeError("Who Knew Daily archive contained no usable facts")
+    return candidates
+
+
+def dailyfacts_org_candidates():
+    """Fetch a random fact from DailyFacts.org's random-fact page."""
+    from html.parser import HTMLParser
+
+    class ParagraphParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.in_text = False
+            self.parts = []
+            self.paragraphs = []
+
+        def handle_starttag(self, tag, attrs):
+            if tag.lower() in ("p", "h2", "h3"):
+                self.in_text = True
+                self.parts = []
+
+        def handle_endtag(self, tag):
+            if tag.lower() in ("p", "h2", "h3") and self.in_text:
+                value = _short_fact(" ".join(self.parts))
+                if value:
+                    self.paragraphs.append(value)
+                self.in_text = False
+                self.parts = []
+
+        def handle_data(self, data):
+            if self.in_text:
+                self.parts.append(data)
+
+    parser = ParagraphParser()
+    parser.feed(fetch_text("https://dailyfacts.org/random"))
+    excluded = ("discover amazing facts", "facts learned today", "browse categories", "random facts")
+    candidates = []
+    for fact in parser.paragraphs:
+        if len(fact) >= 45 and not any(x in fact.lower() for x in excluded):
+            candidates.append({"text": fact, "author": "DailyFacts.org", "source": "DailyFacts.org"})
+    if not candidates:
+        raise RuntimeError("DailyFacts.org random page contained no usable fact")
+    return candidates
+
+
+def dumb_apis_fact_candidates():
+    """Fetch a random curated fact from the no-key Dumb APIs endpoint."""
+    data = get_json("https://dumbapis.com/fact")
+    fact = _short_fact(data.get("fact", ""))
+    if not fact:
+        raise RuntimeError("Dumb APIs returned an empty fact")
+    return [{"text": fact, "author": "Dumb APIs", "source": "Dumb APIs"}]
 
 
 def normalize_fact(text):
@@ -185,51 +275,52 @@ def is_duplicate_fact(candidate, history):
     return False
 
 
-def choose_fresh_fact(preferred_mode):
-    """Try the preferred source first, then the alternate source."""
+FACT_SOURCES = [
+    ("Daily Facts", daily_fact_candidates),
+    ("Fun Fact of the Day", fun_fact_of_the_day_candidates),
+    ("Who Knew Daily", who_knew_daily_candidates),
+    ("DailyFacts.org", dailyfacts_org_candidates),
+    ("Dumb APIs", dumb_apis_fact_candidates),
+]
+
+
+def choose_fresh_fact():
+    """Rotate source preference daily, falling through on errors or repeats."""
     from zoneinfo import ZoneInfo
 
-    today = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
     history = load_fact_history()
-    source_order = (
-        [("Daily Facts", daily_fact_candidates), ("Smithsonian", smithsonian_fact_candidates)]
-        if preferred_mode == "fact"
-        else [("Smithsonian", smithsonian_fact_candidates), ("Daily Facts", daily_fact_candidates)]
-    )
-
+    first = today.toordinal() % len(FACT_SOURCES)
     errors = []
-    for source_name, fetch_candidates in source_order:
+
+    # Start with today's source, then try every other source in rotation order.
+    for offset in range(len(FACT_SOURCES)):
+        source_name, fetch_candidates = FACT_SOURCES[(first + offset) % len(FACT_SOURCES)]
         try:
             candidates = fetch_candidates()
         except Exception as exc:
             errors.append(f"{source_name}: {exc}")
             continue
+
         for candidate in candidates:
             if is_duplicate_fact(candidate, history):
                 continue
-            candidate["date"] = today
+            candidate["date"] = today.isoformat()
             candidate["sha256"] = fact_fingerprint(candidate["text"])
             history.append(candidate)
             history = history[-FACT_HISTORY_LIMIT:]
             FACT_HISTORY.write_text(
-                json.dumps({"version": 1, "facts": history}, ensure_ascii=False, indent=2) + "\n",
+                json.dumps({"version": 1, "facts": history}, ensure_ascii=False, indent=2) + "\\n",
                 encoding="utf-8",
             )
-            mode = "fact" if source_name == "Daily Facts" else "smithsonian"
-            return mode, candidate
+            return "fact", candidate
 
     detail = "; ".join(errors)
-    raise RuntimeError("No unused fact found in either source. " + detail)
+    raise RuntimeError("No unused fact found in any configured source. " + detail)
 
 
 def load_content():
-    from zoneinfo import ZoneInfo
-
-    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
-    # Keep the established even/odd source rotation, with automatic fallback
-    # to the other source whenever the preferred feed has only old facts.
-    preferred_mode = "fact" if today.toordinal() % 2 == 0 else "smithsonian"
-    return choose_fresh_fact(preferred_mode)
+    return choose_fresh_fact()
 
 
 def fetch_text(url):
