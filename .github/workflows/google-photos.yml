@@ -16,12 +16,15 @@ concurrency:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - name: Run only at 12:01 AM Pacific
+      - name: Run only at 12:01 AM Pacific (scheduled runs)
+        if: github.event_name == 'schedule'
         run: |
           set -euo pipefail
           if [ "$(TZ=America/Los_Angeles date +%H:%M)" != "00:01" ]; then
@@ -99,3 +102,28 @@ jobs:
           '
             sleep 1
           done
+
+
+  deploy:
+    needs: generate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out the newly generated images from main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './docs'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
