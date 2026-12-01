@@ -122,7 +122,7 @@ def detect_subjects(src):
 
 
 def choose_crop(src, subjects):
-    """Choose a full-bleed 4:3 crop that retains detected people and faces."""
+    """Choose a full-bleed 4:3 crop that keeps detected faces fully in frame."""
     width, height = src.size
     target_ratio = W / H
 
@@ -136,38 +136,55 @@ def choose_crop(src, subjects):
     if limit <= 0:
         return (0, 0, width, height)
 
-    # Candidate offsets align the crop with subject centers and edges.
-    candidates = {0, limit, limit // 2}
+    # Expand face boxes before scoring so faces have breathing room.
     intervals = []
     for x0, y0, x1, y1, weight, kind in subjects:
         start, end = (x0, x1) if axis == "x" else (y0, y1)
-        intervals.append((start, end, weight, kind))
-        for offset in (start, end - crop_length, (start + end) // 2 - crop_length // 2):
-            candidates.add(max(0, min(limit, int(offset))))
+        length = max(1, end - start)
+        margin = max(8, int(round(length * 0.20))) if kind == "face" else int(round(length * 0.05))
+        padded_start = max(0, start - margin)
+        padded_end = min(width if axis == "x" else height, end + margin)
+        intervals.append((padded_start, padded_end, weight, kind))
 
-    # Midpoints help balance two or more people in a group photo.
-    centers = [(a + b) / 2 for a, b, _weight, _kind in intervals]
-    for i, first in enumerate(centers):
-        for second in centers[i + 1:]:
-            candidates.add(max(0, min(limit, int((first + second) / 2 - crop_length / 2))))
-
+    # Evaluate every possible crop offset. The score is lexicographic:
+    # keep the greatest number/weight of complete faces first, then maximize
+    # face coverage, then body coverage, with a small center preference.
     def score(offset):
-        total = 0.0
+        full_face_weight = 0.0
+        full_face_count = 0
+        face_coverage = 0.0
+        full_person_weight = 0.0
+        person_coverage = 0.0
+
         for start, end, weight, kind in intervals:
             overlap = max(0, min(end, offset + crop_length) - max(start, offset))
             coverage = overlap / max(1, end - start)
-            total += weight * coverage
-        # Prefer the centered crop when subject coverage is otherwise equal.
-        center_bias = 0.001 * (
-            1 - abs(offset - limit / 2) / max(1, limit / 2)
-        )
-        return total + center_bias
+            fully_inside = start >= offset and end <= offset + crop_length
 
-    best = max(candidates, key=score)
+            if kind == "face":
+                if fully_inside:
+                    full_face_weight += weight
+                    full_face_count += 1
+                face_coverage += weight * coverage
+            else:
+                if fully_inside:
+                    full_person_weight += weight
+                person_coverage += weight * coverage
+
+        center_bias = 1 - abs(offset - limit / 2) / max(1, limit / 2)
+        return (
+            full_face_weight,
+            full_face_count,
+            face_coverage,
+            full_person_weight,
+            person_coverage,
+            center_bias,
+        )
+
+    best = max(range(limit + 1), key=score)
     if axis == "x":
         return (best, 0, best + crop_w, height)
     return (0, best, width, best + crop_h)
-
 
 def save_smart_crop(raw, destination):
     with Image.open(BytesIO(raw)) as image:
