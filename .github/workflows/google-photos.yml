@@ -48,8 +48,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/photos
-          git add docs/photos/gphotos.jpg
+          git add docs/photos docs/gphotos.jpg
           git commit -m "Update random Google Photos batch"
           # Another repo update can land after checkout; rebase before pushing.
           git pull --rebase origin main
