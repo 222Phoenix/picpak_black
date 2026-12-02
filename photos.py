@@ -208,9 +208,8 @@ def main():
     if not urls:
         raise RuntimeError("No Google Photos image URLs found; confirm the album is shared by link.")
 
-    # Use the complete album on every run, in a newly randomized order.
-    random.SystemRandom().shuffle(urls)
-    selected = urls
+    # Choose five distinct photos from the complete album in a new random order.
+    selected = random.SystemRandom().sample(urls, k=min(5, len(urls)))
     date = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
     run_id = os.environ.get("GITHUB_RUN_ID") or datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y%m%d%H%M%S")
 
