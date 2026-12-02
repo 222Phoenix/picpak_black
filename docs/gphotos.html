@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Google Photos — PicPak</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #111; color: #eee; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+    main { width: min(100%, 800px); text-align: center; }
+    img { display: block; width: min(100%, 640px); height: auto; aspect-ratio: 4 / 3; object-fit: contain; margin: 0 auto; background: #000; }
+    p { color: #aaa; font-size: .9rem; }
+    button { margin: .4rem; padding: .7rem 1rem; border: 1px solid #777; border-radius: .5rem; background: #292929; color: inherit; font: inherit; cursor: pointer; }
+    button:hover { background: #3a3a3a; }
+  </style>
+</head>
+<body>
+  <main>
+    <img id="photo" alt="A randomly selected photo from the latest Google Photos batch">
+    <p id="status">Loading the latest photo batch…</p>
+    <button id="another" type="button">Show another</button>
+  </main>
+  <script>
+    (async () => {
+      const image = document.getElementById("photo");
+      const status = document.getElementById("status");
+      const button = document.getElementById("another");
+      try {
+        const response = await fetch("./photos/latest.json?t=" + Date.now(), { cache: "no-store" });
+        if (!response.ok) throw new Error("Could not load the photo list (" + response.status + ").");
+        const manifest = await response.json();
+        const photos = (manifest.photos || []).map(item => item.file).filter(Boolean);
+        if (!photos.length) throw new Error("No photos are listed in the latest batch.");
+        let previous = "";
+        try { previous = sessionStorage.getItem("gphotos-last") || ""; } catch (_) {}
+        function showRandom() {
+          let choices = photos.filter(file => file !== previous);
+          if (!choices.length) choices = photos;
+          const selected = choices[Math.floor(Math.random() * choices.length)];
+          previous = selected;
+          try { sessionStorage.setItem("gphotos-last", selected); } catch (_) {}
+          image.src = "./photos/" + encodeURIComponent(selected) + "?v=" + Date.now();
+          status.textContent = "Photo from the latest batch · " + photos.length + " available";
+        }
+        button.addEventListener("click", showRandom);
+        showRandom();
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    })();
+  </script>
+</body>
+</html>
