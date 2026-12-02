@@ -1,9 +1,9 @@
 on:
   schedule:
-    - cron: "1 7 * * *"
-    - cron: "6 7 * * *"
-    - cron: "1 8 * * *"
-    - cron: "6 8 * * *"
+    - cron: "11 7 * * *"
+    - cron: "21 7 * * *"
+    - cron: "11 8 * * *"
+    - cron: "21 8 * * *"
   workflow_dispatch:
 # Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
 concurrency:
@@ -19,13 +19,13 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - name: Run only at 12:01 AM Pacific (scheduled runs)
+      - name: Run only at 12:11 AM or 12:21 AM Pacific (scheduled runs)
         if: github.event_name == 'schedule'
         run: |
           set -euo pipefail
           NOW="$(TZ=America/Los_Angeles date +%H:%M)"
-          if [ "$NOW" != "00:01" ] && [ "$NOW" != "00:06" ]; then
-            echo "Not the midnight backup window (00:01 or 00:06 Pacific)."
+          if [ "$NOW" != "00:11" ] && [ "$NOW" != "00:21" ]; then
+            echo "Not the midnight backup window (00:11 or 00:21 Pacific)."
             exit 0
           fi
       - name: Check out repository
