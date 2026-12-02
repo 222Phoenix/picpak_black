@@ -22,7 +22,7 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Run only at 12:01 AM Pacific (scheduled runs)
         if: github.event_name == 'schedule'
@@ -59,7 +59,7 @@ jobs:
           git push
 
       - name: Push photo batch to PicPak
-        timeout-minutes: 10
+        timeout-minutes: 40
         env:
           PICPAK_API_BASE: https://api.picpak.org
           PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
@@ -70,31 +70,73 @@ jobs:
             exit 1
           fi
 
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+
           for file in docs/photos/photo-*.jpg; do
             [ -f "$file" ] || continue
             filename="$(basename "$file")"
             image_url="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/photos/$filename"
             image_hash="$(sha256sum "$file" | cut -c1-16)"
             idempotency_key="google-photos-${GITHUB_RUN_ID}-${filename}-${image_hash}"
+            headers="$tmpdir/headers"
+            body="$tmpdir/body"
+            queued=false
 
-            echo "Queueing $filename"
-            response="$(curl -fsS --connect-timeout 10 --max-time 45 \
-              --retry 2 --retry-delay 3 --retry-all-errors \
-              "$PICPAK_API_BASE/v1/open/contents/image" \
-              -H "Authorization: Bearer $PICPAK_API_KEY" \
-              -H "Content-Type: application/json" \
-              -H "Idempotency-Key: $idempotency_key" \
-              -H "User-Agent: picpak_black-github-actions/1.0" \
-              --data-binary @- <<JSON
+            for attempt in 1 2 3 4 5 6; do
+              echo "Queueing $filename (attempt $attempt/6)"
+              : > "$headers"
+              : > "$body"
+              if http_code="$(curl -sS --connect-timeout 10 --max-time 60 \
+                -D "$headers" -o "$body" -w '%{http_code}' \
+                "$PICPAK_API_BASE/v1/open/contents/image" \
+                -H "Authorization: Bearer $PICPAK_API_KEY" \
+                -H "Content-Type: application/json" \
+                -H "Idempotency-Key: $idempotency_key" \
+                -H "User-Agent: picpak_black-github-actions/1.0" \
+                --data-binary @- <<JSON
           {
             "image_url": "$image_url",
             "type": "rendered",
             "dither": "auto"
           }
           JSON
-            )"
+              )"; then
+                if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+                  queued=true
+                  break
+                fi
+              else
+                http_code="000"
+              fi
 
-            echo "$response" | python -c '
+              if [ "$http_code" = "429" ] || [[ "$http_code" =~ ^5[0-9][0-9]$ ]] || [ "$http_code" = "000" ]; then
+                if [ "$attempt" -eq 6 ]; then
+                  echo "PicPak request failed after 6 attempts (HTTP $http_code)." >&2
+                  cat "$body" >&2
+                  exit 1
+                fi
+                retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\\r", "", $2); print $2; exit}' "$headers")"
+                case "$retry_after" in
+                  ''|*[!0-9]*) delay=$((15 * (2 ** (attempt - 1))) ;;
+                  *) delay="$retry_after" ;;
+                esac
+                if [ "$delay" -gt 300 ]; then delay=300; fi
+                echo "PicPak returned HTTP $http_code; waiting ${delay}s before retry."
+                sleep "$delay"
+              else
+                echo "PicPak returned HTTP $http_code for $filename." >&2
+                cat "$body" >&2
+                exit 1
+              fi
+            done
+
+            if [ "$queued" != true ]; then
+              echo "Could not queue $filename." >&2
+              exit 1
+            fi
+
+            cat "$body" | python -c '
           import json, sys
           r = json.load(sys.stdin)
           if r.get("err_code", 0) != 0:
@@ -103,7 +145,7 @@ jobs:
           print("Queued content_id={}, slot={}, status={}".format(
               data.get("content_id"), data.get("slot_no"), data.get("status")))
           '
-            sleep 1
+            sleep 10
           done
 
 
