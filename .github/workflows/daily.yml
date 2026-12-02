@@ -1,7 +1,9 @@
 on:
   schedule:
     - cron: "1 7 * * *"
+    - cron: "6 7 * * *"
     - cron: "1 8 * * *"
+    - cron: "6 8 * * *"
   workflow_dispatch:
 # Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
 concurrency:
@@ -21,8 +23,9 @@ jobs:
         if: github.event_name == 'schedule'
         run: |
           set -euo pipefail
-          if [ "$(TZ=America/Los_Angeles date +%H:%M)" != "00:01" ]; then
-            echo "Not 12:01 AM Pacific; this scheduled run is the DST alternate."
+          NOW="$(TZ=America/Los_Angeles date +%H:%M)"
+          if [ "$NOW" != "00:01" ] && [ "$NOW" != "00:06" ]; then
+            echo "Not the midnight backup window (00:01 or 00:06 Pacific)."
             exit 0
           fi
       - name: Check out repository
