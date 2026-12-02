@@ -6,8 +6,8 @@ on:
       - 'photos.py'
   workflow_dispatch:
   schedule:
-    - cron: "1 7 * * *"
-    - cron: "1 8 * * *"
+    - cron: "1 15 * * *"
+    - cron: "1 16 * * *"
 
 concurrency:
   group: picpak-black-main
@@ -28,10 +28,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            if [ "$(TZ=America/Los_Angeles date +%H:%M)" = "00:01" ]; then
+            if [ "$(TZ=America/Los_Angeles date +%H:%M)" = "08:01" ]; then
               echo "run=true" >> "$GITHUB_OUTPUT"
             else
-              echo "Not 12:01 AM Pacific; skipping the DST alternate."
+              echo "Not 8:01 AM Pacific; skipping the DST alternate."
               echo "run=false" >> "$GITHUB_OUTPUT"
             fi
           else
