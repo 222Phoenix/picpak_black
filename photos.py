@@ -83,6 +83,8 @@ def detect_subjects(src):
         analysis = np.asarray(src)
 
     gray = cv2.cvtColor(analysis, cv2.COLOR_RGB2GRAY)
+    # Improve Haar detection on unevenly lit and lower-contrast faces.
+    gray = cv2.equalizeHist(gray)
     scale_back = 1.0 / scale
     subjects = []
 
@@ -95,7 +97,7 @@ def detect_subjects(src):
         cascade = cv2.CascadeClassifier(cv2.data.haarcascades + cascade_name)
         for view, mirrored in ((gray, False), (cv2.flip(gray, 1), True)):
             faces = cascade.detectMultiScale(
-                view, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24)
+                view, scaleFactor=1.08, minNeighbors=3, minSize=(20, 20)
             )
             for x, y, box_w, box_h in faces:
                 if mirrored:
@@ -122,7 +124,7 @@ def detect_subjects(src):
 
 
 def choose_crop(src, subjects):
-    """Choose a full-bleed 4:3 crop that keeps detected faces fully in frame."""
+    """Crop only when every detected face can remain fully inside the frame."""
     width, height = src.size
     target_ratio = W / H
 
@@ -136,62 +138,52 @@ def choose_crop(src, subjects):
     if limit <= 0:
         return (0, 0, width, height)
 
-    # Expand face boxes before scoring so faces have breathing room.
+    # Only face detections determine a crop. If no face is confidently found,
+    # preserve the complete source image instead of risking a center crop
+    # through someone's face.
+    faces = [item for item in subjects if item[5] == "face"]
+    if not faces:
+        return (0, 0, width, height)
+
     intervals = []
-    for x0, y0, x1, y1, weight, kind in subjects:
-        start, end = (x0, x1) if axis == "x" else (y0, y1)
-        length = max(1, end - start)
-        margin = max(8, int(round(length * 0.20))) if kind == "face" else int(round(length * 0.05))
-        padded_start = max(0, start - margin)
-        padded_end = min(width if axis == "x" else height, end + margin)
-        intervals.append((padded_start, padded_end, weight, kind))
+    axis_size = width if axis == "x" else height
+    for x0, y0, x1, y1, _weight, _kind in faces:
+        face_start, face_end = (x0, x1) if axis == "x" else (y0, y1)
+        margin = max(12, int(round((face_end - face_start) * 0.30)))
+        intervals.append((
+            max(0, face_start - margin),
+            min(axis_size, face_end + margin),
+        ))
 
-    # Evaluate every possible crop offset. The score is lexicographic:
-    # keep the greatest number/weight of complete faces first, then maximize
-    # face coverage, then body coverage, with a small center preference.
-    def score(offset):
-        full_face_weight = 0.0
-        full_face_count = 0
-        face_coverage = 0.0
-        full_person_weight = 0.0
-        person_coverage = 0.0
+    # Find offsets that contain every padded face. If the faces are too far
+    # apart to fit in a single 4:3 crop, keep the entire photo instead.
+    min_offset = max(0, max(face_end - crop_length for _face_start, face_end in intervals))
+    max_offset = min(limit, min(face_start for face_start, _face_end in intervals))
+    if min_offset > max_offset:
+        return (0, 0, width, height)
 
-        for start, end, weight, kind in intervals:
-            overlap = max(0, min(end, offset + crop_length) - max(start, offset))
-            coverage = overlap / max(1, end - start)
-            fully_inside = start >= offset and end <= offset + crop_length
-
-            if kind == "face":
-                if fully_inside:
-                    full_face_weight += weight
-                    full_face_count += 1
-                face_coverage += weight * coverage
-            else:
-                if fully_inside:
-                    full_person_weight += weight
-                person_coverage += weight * coverage
-
-        center_bias = 1 - abs(offset - limit / 2) / max(1, limit / 2)
-        return (
-            full_face_weight,
-            full_face_count,
-            face_coverage,
-            full_person_weight,
-            person_coverage,
-            center_bias,
-        )
-
-    best = max(range(limit + 1), key=score)
+    best = min(max(limit / 2, min_offset), max_offset)
+    best = int(round(best))
     if axis == "x":
         return (best, 0, best + crop_w, height)
     return (0, best, width, best + crop_h)
+
 
 def save_smart_crop(raw, destination):
     with Image.open(BytesIO(raw)) as image:
         src = ImageOps.exif_transpose(image).convert("RGB")
         subjects = detect_subjects(src)
         crop = choose_crop(src, subjects)
-        framed = src.crop(crop).resize((W, H), Image.Resampling.LANCZOS)
+        cropped = src.crop(crop)
+        if crop == (0, 0, src.width, src.height) and abs(src.width / src.height - W / H) > 0.001:
+            # Safe fallback: show the whole photo with black letterboxing rather
+            # than cutting off a face when detection is uncertain or faces
+            # cannot all fit inside one 4:3 crop.
+            fitted = ImageOps.contain(cropped, (W, H), Image.Resampling.LANCZOS)
+            framed = Image.new("RGB", (W, H), "black")
+            framed.paste(fitted, ((W - fitted.width) // 2, (H - fitted.height) // 2))
+        else:
+            framed = cropped.resize((W, H), Image.Resampling.LANCZOS)
         framed.save(destination, "JPEG", quality=94, optimize=True)
         return {
             "detected_faces": sum(1 for item in subjects if item[5] == "face"),
