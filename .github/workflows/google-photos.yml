@@ -52,24 +52,51 @@ jobs:
         if: steps.schedule_gate.outputs.run == 'true'
         run: python -m pip install Pillow opencv-python-headless==4.11.0.86
 
-      - name: Generate a random Google Photos batch
+      - name: Prepare pending photo queue
         if: steps.schedule_gate.outputs.run == 'true'
-        run: python photos.py
+        run: |
+          set -euo pipefail
+          pending="docs/photos/pending.json"
+          mkdir -p docs/photos
+          if [ ! -f "$pending" ]; then
+            printf '{\n  "photos": []\n}\n' > "$pending"
+          fi
 
-      - name: Commit generated photos
+          pending_count="$(python -c 'import json; print(len(json.load(open("docs/photos/pending.json"))["photos"]))')"
+          if [ "$pending_count" -eq 0 ]; then
+            echo "No pending photos; generating a new batch of five."
+            python photos.py
+            python - <<'PY'
+          import glob, json
+          from pathlib import Path
+
+          path = Path("docs/photos/pending.json")
+          state = json.loads(path.read_text())
+          new_photos = sorted(Path(name).name for name in glob.glob("docs/photos/photo-*.jpg"))
+          if not new_photos:
+              raise SystemExit("Photo generation produced no images.")
+          state["photos"].extend(new_photos)
+          path.write_text(json.dumps(state, indent=2) + "\n")
+          print(f"Added {len(new_photos)} photos to the pending queue.")
+          PY
+          else
+            echo "$pending_count photos are already pending; keeping them ahead of any new photos."
+          fi
+
+      - name: Commit generated photos and pending queue
         if: steps.schedule_gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A docs/photos docs/gphotos.jpg
-          git diff --cached --quiet || git commit -m "Update random Google Photos batch"
+          git diff --cached --quiet || git commit -m "Update Google Photos pending batch"
           git pull --rebase origin main
           git push
 
-      - name: Push one photo to PicPak
+      - name: Refill PicPak queue from pending photos
         if: steps.schedule_gate.outputs.run == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 20
         env:
           PICPAK_API_BASE: https://api.picpak.org
           PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
@@ -80,99 +107,112 @@ jobs:
             exit 1
           fi
 
-          # The device consumes one queued item per sync. Queue only one item
-          # per workflow run; the other four remain available on GitHub Pages.
-          shopt -s nullglob
-          files=(docs/photos/photo-"${GITHUB_RUN_ID}"-*.jpg)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          mapfile -t files < <(python - <<'PY'
+          import json
+          with open("docs/photos/pending.json", encoding="utf-8") as f:
+              for name in json.load(f)["photos"]:
+                  print(name)
+          PY
+          )
+
           if [ "${#files[@]}" -eq 0 ]; then
-            echo "No generated photo found for workflow run ${GITHUB_RUN_ID}." >&2
-            exit 1
+            echo "No pending photos to upload."
+            exit 0
           fi
-          file="${files[0]}"
-          filename="$(basename "$file")"
-          image_url="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/photos/$filename"
-          image_hash="$(sha256sum "$file" | cut -c1-16)"
-          idempotency_key="google-photos-${GITHUB_RUN_ID}-${filename}-${image_hash}"
 
           tmpdir="$(mktemp -d)"
           trap 'rm -rf "$tmpdir"' EXIT
           headers="$tmpdir/headers"
           body="$tmpdir/body"
-          queued=false
+          uploaded=0
 
-          for attempt in 1 2 3 4 5 6; do
-            echo "Queueing $filename (attempt $attempt/6)"
-            : > "$headers"
-            : > "$body"
-            if http_code="$(curl -sS --connect-timeout 10 --max-time 60 \
-              -D "$headers" -o "$body" -w '%{http_code}' \
-              "$PICPAK_API_BASE/v1/open/contents/image" \
-              -H "Authorization: Bearer $PICPAK_API_KEY" \
-              -H "Content-Type: application/json" \
-              -H "Idempotency-Key: $idempotency_key" \
-              -H "User-Agent: picpak_black-github-actions/1.0" \
-              --data-binary @- <<JSON
+          for filename in "${files[@]}"; do
+            file="docs/photos/$filename"
+            if [ ! -f "$file" ]; then
+              echo "Pending photo is missing: $file" >&2
+              exit 1
+            fi
+
+            image_url="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/photos/$filename"
+            image_hash="$(sha256sum "$file" | cut -c1-16)"
+            idempotency_key="google-photos-$filename-$image_hash"
+            queued=false
+
+            for attempt in 1 2 3 4 5 6; do
+              echo "Queueing $filename (attempt $attempt/6)"
+              : > "$headers"
+              : > "$body"
+              if http_code="$(curl -sS --connect-timeout 10 --max-time 60 \
+                -D "$headers" -o "$body" -w '%{http_code}' \
+                "$PICPAK_API_BASE/v1/open/contents/image" \
+                -H "Authorization: Bearer $PICPAK_API_KEY" \
+                -H "Content-Type: application/json" \
+                -H "Idempotency-Key: $idempotency_key" \
+                -H "User-Agent: picpak_black-github-actions/1.0" \
+                --data-binary @- <<JSON
           {
             "image_url": "$image_url",
             "type": "rendered",
             "dither": "auto"
           }
           JSON
-            )"; then
-              if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
-                queued=true
-                break
+              )"; then
+                if [ "$http_code" = "200" ] || [ "$http_code" = "201" ]; then
+                  queued=true
+                  break
+                fi
+              else
+                http_code="000"
               fi
-            else
-              http_code="000"
-            fi
 
-            err_code="$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("err_code", ""))' "$body" 2>/dev/null || true)"
-            if [ "$err_code" = "41023" ]; then
-              echo "PicPak queue is full (10/10). The device must sync and consume an item before another upload." >&2
-              cat "$body" >&2
-              exit 1
-            fi
+              err_code="$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("err_code", ""))' "$body" 2>/dev/null || true)"
+              if [ "$err_code" = "41023" ]; then
+                echo "PicPak queue is full. Leaving this photo and all later photos pending for the next daily run."
+                cat "$body"
+                break 2
+              fi
 
-            if [ "$http_code" = "429" ] || [[ "$http_code" =~ ^5[0-9][0-9]$ ]] || [ "$http_code" = "000" ]; then
-              if [ "$attempt" -eq 6 ]; then
-                echo "PicPak request failed after 6 attempts (HTTP $http_code)." >&2
+              if [ "$http_code" = "429" ] || [[ "$http_code" =~ ^5[0-9][0-9]$ ]] || [ "$http_code" = "000" ]; then
+                if [ "$attempt" -eq 6 ]; then
+                  echo "PicPak request failed after 6 attempts (HTTP $http_code)." >&2
+                  cat "$body" >&2
+                  exit 1
+                fi
+
+                if [ "$http_code" = "429" ]; then
+                  retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\\r", "", $2); print $2; exit}' "$headers")"
+                  if [[ "$retry_after" =~ ^[0-9]+$ ]]; then
+                    if [ "$retry_after" -gt 300 ]; then
+                      echo "PicPak requested a ${retry_after}s retry delay. Stopping instead of occupying a runner." >&2
+                      cat "$body" >&2
+                      exit 1
+                    fi
+                    delay="$retry_after"
+                  else
+                    delay=60
+                  fi
+                else
+                  delay=$((15 * (2 ** (attempt - 1))))
+                  if [ "$delay" -gt 300 ]; then delay=300; fi
+                fi
+
+                echo "PicPak returned HTTP $http_code; waiting ${delay}s before retry."
+                sleep "$delay"
+              else
+                echo "PicPak returned HTTP $http_code for $filename." >&2
                 cat "$body" >&2
                 exit 1
               fi
+            done
 
-              if [ "$http_code" = "429" ]; then
-                retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\\r", "", $2); print $2; exit}' "$headers")"
-                if [[ "$retry_after" =~ ^[0-9]+$ ]]; then
-                  if [ "$retry_after" -gt 300 ]; then
-                    echo "PicPak requested a ${retry_after}s retry delay. Stopping instead of occupying a runner; retry after that interval." >&2
-                    cat "$body" >&2
-                    exit 1
-                  fi
-                  delay="$retry_after"
-                else
-                  delay=60
-                fi
-              else
-                delay=$((15 * (2 ** (attempt - 1))))
-                if [ "$delay" -gt 300 ]; then delay=300; fi
-              fi
-
-              echo "PicPak returned HTTP $http_code; waiting ${delay}s before retry."
-              sleep "$delay"
-            else
-              echo "PicPak returned HTTP $http_code for $filename." >&2
-              cat "$body" >&2
-              exit 1
+            if [ "$queued" != true ]; then
+              break
             fi
-          done
 
-          if [ "$queued" != true ]; then
-            echo "Could not queue $filename." >&2
-            exit 1
-          fi
-
-          cat "$body" | python -c '
+            cat "$body" | python -c '
           import json, sys
           r = json.load(sys.stdin)
           if r.get("err_code", 0) != 0:
@@ -181,3 +221,22 @@ jobs:
           print("Queued content_id={}, slot={}, status={}".format(
               data.get("content_id"), data.get("slot_no"), data.get("status")))
           '
+
+            python - "$filename" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          path = Path("docs/photos/pending.json")
+          state = json.loads(path.read_text())
+          state["photos"].remove(sys.argv[1])
+          path.write_text(json.dumps(state, indent=2) + "\n")
+          PY
+            git add docs/photos/pending.json
+            git commit -m "Mark PicPak photo queued: $filename"
+            git pull --rebase origin main
+            git push
+            uploaded=$((uploaded + 1))
+          done
+
+          remaining="$(python -c 'import json; print(len(json.load(open("docs/photos/pending.json"))["photos"]))')"
+          echo "PicPak refill finished: uploaded $uploaded photo(s); $remaining photo(s) remain pending."
