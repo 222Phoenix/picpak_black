@@ -35,6 +35,13 @@
       "source": "Fun Fact of the Day",
       "date": "2026-12-01",
       "sha256": "803441f2196cda02e1dcdc2e4cb97468716def3669635fd6fa12cd0f7e279f2a"
+    },
+    {
+      "text": "Uranus is tipped over so far that it essentially spins on its side.",
+      "author": "Who Knew Daily",
+      "source": "Who Knew Daily",
+      "date": "2026-12-02",
+      "sha256": "fb7f574265d9d2ed4564f292dde71571038623516beb28a156a72e0c9db1303b"
     }
   ]
 }
