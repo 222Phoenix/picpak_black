@@ -117,10 +117,11 @@ jobs:
                   exit 1
                 fi
                 retry_after="$(awk 'tolower($1) == "retry-after:" {gsub("\\r", "", $2); print $2; exit}' "$headers")"
-                case "$retry_after" in
-                  ''|*[!0-9]*) delay=$((15 * (2 ** (attempt - 1))) ;;
-                  *) delay="$retry_after" ;;
-                esac
+                # Start with exponential backoff; use Retry-After when it is an integer.
+                delay=$((15 * (2 ** (attempt - 1))))
+                if [[ "$retry_after" =~ ^[0-9]+$ ]]; then
+                  delay="$retry_after"
+                fi
                 if [ "$delay" -gt 300 ]; then delay=300; fi
                 echo "PicPak returned HTTP $http_code; waiting ${delay}s before retry."
                 sleep "$delay"
