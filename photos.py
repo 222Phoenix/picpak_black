@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Select a random batch of photos from a public Google Photos shared album."""
+"""Prepare every photo from a public Google Photos shared album."""
 
 import hashlib
 import html
 import json
+import os
 import random
 import re
 from datetime import datetime
@@ -18,7 +19,6 @@ import numpy as np
 from PIL import Image, ImageOps
 
 W, H = 400, 300
-BATCH_SIZE = 6  # Six images for each three-hour refresh window
 ROOT = Path(__file__).resolve().parent
 OUT_DIR = ROOT / "docs" / "photos"
 ALBUM_URL = "https://photos.google.com/share/AF1QipNS5g7F5YcqpyA3r-G6gfoRUhVi4lEYkPyVYZ9a2dLrmUYhGirAtVJGL2xK9X5y5A?key=b3poaEpZRUhjMVZWZmZLLXB0aG5xYjN3VVZYWDhn"
@@ -208,16 +208,20 @@ def main():
     if not urls:
         raise RuntimeError("No Google Photos image URLs found; confirm the album is shared by link.")
 
-    # Shuffle on every workflow run, not once per calendar day.
-    rng = random.SystemRandom()
-    rng.shuffle(urls)
-    selected = urls[:min(BATCH_SIZE, len(urls))]
+    # Use the complete album on every run, in a newly randomized order.
+    random.SystemRandom().shuffle(urls)
+    selected = urls
     date = datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()
-    manifest = []
+    run_id = os.environ.get("GITHUB_RUN_ID") or datetime.now(ZoneInfo("America/Los_Angeles")).strftime("%Y%m%d%H%M%S")
 
+    # Remove the previous run so stale photos cannot be uploaded again.
+    for old_file in OUT_DIR.glob("photo-*.jpg"):
+        old_file.unlink()
+
+    manifest = []
     for number, url in enumerate(selected, start=1):
         raw = download_photo(url)
-        filename = f"photo-{number:02d}.jpg"
+        filename = f"photo-{run_id}-{number:03d}.jpg"
         framing = save_smart_crop(raw, OUT_DIR / filename)
         manifest.append({
             "file": filename,
@@ -233,13 +237,13 @@ def main():
         json.dumps({
             "date": date,
             "album_photo_count": len(urls),
-            "batch_size": len(manifest),
+            "photo_count": len(manifest),
             "photos": manifest,
             "source": "Google Photos shared album",
         }, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"Prepared {len(manifest)} randomly ordered photos from {len(urls)} album URLs.")
+    print(f"Prepared all {len(manifest)} photos from {len(urls)} album URLs.")
 
 
 if __name__ == "__main__":
