@@ -49,6 +49,13 @@
       "source": "Who Knew Daily",
       "date": "2026-12-02",
       "sha256": "b45c1f1a8485ab657e52462974cfb766ebdaf8ac366511f38b5f4cbce98b0c67"
+    },
+    {
+      "text": "The first recorded use of the word “hello” in a phone conversation was by Thomas Edison.",
+      "author": "DailyFacts.org",
+      "source": "DailyFacts.org",
+      "date": "2026-12-03",
+      "sha256": "1ca463f9978624e43b4299a08e217c94d244906fc8e69c08d63185c51b1ccdfb"
     }
   ]
 }
