@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check whether this scheduled run is the Pacific midnight run
+      - name: Check whether this scheduled run is the Pacific 8:01 AM run
         id: schedule_gate
         run: |
           set -euo pipefail
