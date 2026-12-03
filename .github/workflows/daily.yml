@@ -20,10 +20,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            if [ "$(TZ=America/Los_Angeles date +%H:%M)" = "00:11" ]; then
+            if [ "$(TZ=America/Los_Angeles date +%H)" = "00" ]; then
               echo "run=true" >> "$GITHUB_OUTPUT"
             else
-              echo "Not 12:11 AM Pacific; skipping the DST alternate."
+              echo "Not midnight Pacific; skipping the DST alternate."
               echo "run=false" >> "$GITHUB_OUTPUT"
             fi
           else
