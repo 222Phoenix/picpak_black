@@ -12,34 +12,41 @@ concurrency:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - name: Run only at 12:11 AM or 12:21 AM Pacific (scheduled runs)
-        if: github.event_name == 'schedule'
+      - name: Check whether this scheduled run is the Pacific midnight run
+        id: schedule_gate
         run: |
           set -euo pipefail
-          NOW="$(TZ=America/Los_Angeles date +%H:%M)"
-          if [ "$NOW" != "00:11" ] && [ "$NOW" != "00:21" ]; then
-            echo "Not the midnight backup window (00:11 or 00:21 Pacific)."
-            exit 0
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            if [ "$(TZ=America/Los_Angeles date +%H:%M)" = "00:11" ]; then
+              echo "run=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Not 12:11 AM Pacific; skipping the DST alternate."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Check out repository
+        if: steps.schedule_gate.outputs.run == 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: steps.schedule_gate.outputs.run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install Pillow
+        if: steps.schedule_gate.outputs.run == 'true'
         run: pip install Pillow
 
       - name: Generate today's card
+        if: steps.schedule_gate.outputs.run == 'true'
         run: |
           set -euo pipefail
           DATE="$(TZ=America/Los_Angeles date +%F)"
@@ -54,6 +61,7 @@ jobs:
           fi
 
       - name: Create uniquely named image and latest pointer
+        if: steps.schedule_gate.outputs.run == 'true'
         id: publishinfo
         run: |
           set -euo pipefail
@@ -92,10 +100,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove generated images older than 30 days
+        if: steps.schedule_gate.outputs.run == 'true'
         run: |
           find docs -maxdepth 1 -type f -name 'weather-*.png' -mtime +30 -print -delete
 
       - name: Commit generated images
+        if: steps.schedule_gate.outputs.run == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -103,27 +113,3 @@ jobs:
           git diff --cached --quiet || git commit -m "Update daily weather card"
           git push
 
-
-  deploy:
-    needs: generate
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Check out the newly generated image from main
-        uses: actions/checkout@v4
-        with:
-          ref: main
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload image artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: './docs'
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
