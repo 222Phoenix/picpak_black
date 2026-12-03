@@ -1,9 +1,7 @@
 on:
   schedule:
     - cron: "11 7 * * *"
-    - cron: "21 7 * * *"
     - cron: "11 8 * * *"
-    - cron: "21 8 * * *"
   workflow_dispatch:
 # Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
 concurrency:
@@ -96,7 +94,6 @@ jobs:
             echo ""
             echo "$URL"
             echo ""
-            echo "The PicPak upload is performed automatically below."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove generated images older than 30 days
