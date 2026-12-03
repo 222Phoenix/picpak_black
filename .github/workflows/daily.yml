@@ -10,6 +10,8 @@ concurrency:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   generate:
@@ -76,16 +78,12 @@ jobs:
             cp docs/weather.png "docs/${FILE}"
           fi
 
-          # Use the raw GitHub URL for PicPak: it is public and does not
-          # depend on GitHub Pages deployment timing.
           URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/${FILE}"
-
-          # Stable for identical image content, but changes if the card changes.
           IMAGE_HASH="$(sha256sum docs/weather.png | cut -c1-16)"
           printf '{\n  "date": "%s",\n  "image": "%s"\n}\n' "$DATE" "$URL" > docs/latest.json
-          echo "image_url=$URL" >> "$GITHUB_OUTPUT"
-          echo "date=$DATE" >> "$GITHUB_OUTPUT"
-          echo "idempotency_key=weather-$DATE-$IMAGE_HASH" >> "$GITHUB_OUTPUT"
+          echo "image_url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "date=${DATE}" >> "$GITHUB_OUTPUT"
+          echo "idempotency_key=weather-${DATE}-${IMAGE_HASH}" >> "$GITHUB_OUTPUT"
 
           {
             echo "## PicPak image"
@@ -101,6 +99,23 @@ jobs:
         run: |
           find docs -maxdepth 1 -type f -name 'weather-*.png' -mtime +30 -print -delete
 
+      # GITHUB_TOKEN commits do not trigger a second workflow, so deploy
+      # GitHub Pages directly from this run using the generated docs/.
+      - name: Set up GitHub Pages
+        if: steps.schedule_gate.outputs.run == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload GitHub Pages artifact
+        if: steps.schedule_gate.outputs.run == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './docs'
+
+      - name: Deploy GitHub Pages
+        if: steps.schedule_gate.outputs.run == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v5
+
       - name: Commit generated images
         if: steps.schedule_gate.outputs.run == 'true'
         run: |
@@ -109,4 +124,3 @@ jobs:
           git add docs/weather.png docs/daily.png docs/weather-*.png docs/latest.json fact_history.json
           git diff --cached --quiet || git commit -m "Update daily weather card"
           git push
-
