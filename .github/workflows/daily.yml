@@ -5,7 +5,13 @@ on:
     - cron: "11 8 * * *"
     - cron: "21 8 * * *"
   workflow_dispatch:
-# Serialize commits from the two scheduled workflows to avoid non-fast-forward races.
+  # A workflow-file update also runs the card generator, allowing recovery
+  # without waiting for the next scheduled invocation.
+  push:
+    paths:
+      - ".github/workflows/daily.yml"
+
+# Serialize commits from the daily workflow to avoid non-fast-forward races.
 concurrency:
   group: picpak-black-main
   cancel-in-progress: false
@@ -21,18 +27,37 @@ jobs:
     steps:
       - name: Check whether this scheduled run is the Pacific midnight run
         id: schedule_gate
+        env:
+          SCHEDULE_CRON: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            if [ "$(TZ=America/Los_Angeles date +%H)" = "00" ]; then
+            # GitHub may start a scheduled workflow late. Do not use the
+            # runner's current hour/minute to decide whether it is the
+            # intended run; identify the cron entry and current Pacific
+            # standard/daylight offset instead.
+            PACIFIC_OFFSET="$(TZ=America/Los_Angeles date +%z)"
+            case "$PACIFIC_OFFSET" in
+              -0800) EXPECTED_UTC_HOUR=8 ;;
+              -0700) EXPECTED_UTC_HOUR=7 ;;
+              *)
+                echo "Unexpected Pacific UTC offset: $PACIFIC_OFFSET"
+                exit 1
+                ;;
+            esac
+            SCHEDULE_HOUR="$(awk '{print $2}' <<< "$SCHEDULE_CRON")"
+            if [ "$SCHEDULE_HOUR" = "$EXPECTED_UTC_HOUR" ]; then
+              echo "This is the scheduled Pacific-midnight run (cron: $SCHEDULE_CRON; offset: $PACIFIC_OFFSET)."
               echo "run=true" >> "$GITHUB_OUTPUT"
             else
-              echo "Not midnight Pacific; skipping the DST alternate."
+              echo "Skipping the alternate DST cron (cron: $SCHEDULE_CRON; offset: $PACIFIC_OFFSET)."
               echo "run=false" >> "$GITHUB_OUTPUT"
             fi
           else
+            echo "Non-scheduled run; generating the card."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
+
       - name: Check out repository
         if: steps.schedule_gate.outputs.run == 'true'
         uses: actions/checkout@v4
@@ -53,7 +78,7 @@ jobs:
           set -euo pipefail
           DATE="$(TZ=America/Los_Angeles date +%F)"
           EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
-          if [ -n "${EXISTING}" ] && [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]; then
+          if [ -n "${EXISTING}" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
             echo "Today's card already exists: ${EXISTING}"
             cp "${EXISTING}" docs/weather.png
             cp "${EXISTING}" docs/daily.png
@@ -70,7 +95,7 @@ jobs:
           DATE="$(TZ=America/Los_Angeles date +%F)"
           EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
 
-          if [ -n "${EXISTING}" ] && [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ]; then
+          if [ -n "${EXISTING}" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
             FILE="$(basename "${EXISTING}")"
             cp "${EXISTING}" docs/weather.png
             echo "Reusing today's existing card: ${FILE}"
