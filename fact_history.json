@@ -63,6 +63,13 @@
       "source": "DailyFacts.org",
       "date": "2026-12-03",
       "sha256": "48754719b09c27b52feb8247b933a9f713243e2e709c25f9bc06b32649fd79f9"
+    },
+    {
+      "text": "Under immense pressure inside Jupiter, hydrogen becomes an electrically conducting liquid metal.",
+      "author": "Dumb APIs",
+      "source": "Dumb APIs",
+      "date": "2026-12-04",
+      "sha256": "7fa7bca7e1e7c7982b29d9a32254e3f9d0dcd556e6513fe8b94515aeab2e8aaf"
     }
   ]
 }
