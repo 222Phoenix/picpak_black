@@ -137,6 +137,12 @@ jobs:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: "./docs"
 
+      # The Pages artifact API can lag behind a successful artifact upload.
+      # Wait for its metadata to become visible before asking deploy-pages to find it.
+      - name: Wait for GitHub Pages artifact indexing
+        if: steps.due.outputs.run == 'true'
+        run: sleep 30
+
       - name: Deploy GitHub Pages
         if: steps.due.outputs.run == 'true'
         uses: actions/deploy-pages@v5
