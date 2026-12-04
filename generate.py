@@ -36,9 +36,23 @@ LAT, LON = 37.7652, -122.2416  # Alameda, CA
 
 
 def get_json(url):
+    """Fetch JSON with bounded retries for transient network/API failures."""
+    import time
+
     req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/geo+json"})
-    with urlopen(req, timeout=20) as r:
-        return json.load(r)
+    last_error = None
+    for attempt in range(4):
+        try:
+            with urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except Exception as exc:
+            last_error = exc
+            if attempt == 3:
+                break
+            delay = 2 ** (attempt + 1)
+            print(f"GET {url} failed ({exc}); retrying in {delay}s")
+            time.sleep(delay)
+    raise RuntimeError(f"Could not fetch JSON after 4 attempts: {url}") from last_error
 
 
 def nws_forecast():
@@ -324,9 +338,23 @@ def load_content():
 
 
 def fetch_text(url):
+    """Fetch text with bounded retries for transient network/API failures."""
+    import time
+
     req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/xml"})
-    with urlopen(req, timeout=20) as r:
-        return r.read().decode("utf-8", errors="replace")
+    last_error = None
+    for attempt in range(4):
+        try:
+            with urlopen(req, timeout=30) as r:
+                return r.read().decode("utf-8", errors="replace")
+        except Exception as exc:
+            last_error = exc
+            if attempt == 3:
+                break
+            delay = 2 ** (attempt + 1)
+            print(f"GET {url} failed ({exc}); retrying in {delay}s")
+            time.sleep(delay)
+    raise RuntimeError(f"Could not fetch text after 4 attempts: {url}") from last_error
 
 
 def clean_html(value):
