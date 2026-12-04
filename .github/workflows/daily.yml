@@ -1,19 +1,17 @@
+name: Daily PicPak Weather
+
 on:
+  # Poll throughout the day. A failed/missed run is retried automatically
+  # by the next poll; no DST-specific cron math is required.
   schedule:
-    - cron: "11 7 * * *"
-    - cron: "21 7 * * *"
-    - cron: "11 8 * * *"
-    - cron: "21 8 * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
-  # A workflow-file update also runs the card generator, allowing recovery
-  # without waiting for the next scheduled invocation.
   push:
     paths:
       - ".github/workflows/daily.yml"
 
-# Serialize commits from the daily workflow to avoid non-fast-forward races.
 concurrency:
-  group: picpak-black-main
+  group: picpak-black-pages
   cancel-in-progress: false
 
 permissions:
@@ -24,133 +22,139 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Check whether this scheduled run is the Pacific midnight run
-        id: schedule_gate
-        env:
-          SCHEDULE_CRON: ${{ github.event.schedule }}
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check whether today's card still needs publishing
+        id: due
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            # GitHub may start a scheduled workflow late. Do not use the
-            # runner's current hour/minute to decide whether it is the
-            # intended run; identify the cron entry and current Pacific
-            # standard/daylight offset instead.
-            PACIFIC_OFFSET="$(TZ=America/Los_Angeles date +%z)"
-            case "$PACIFIC_OFFSET" in
-              -0800) EXPECTED_UTC_HOUR=8 ;;
-              -0700) EXPECTED_UTC_HOUR=7 ;;
-              *)
-                echo "Unexpected Pacific UTC offset: $PACIFIC_OFFSET"
-                exit 1
-                ;;
-            esac
-            SCHEDULE_HOUR="$(awk '{print $2}' <<< "$SCHEDULE_CRON")"
-            if [ "$SCHEDULE_HOUR" = "$EXPECTED_UTC_HOUR" ]; then
-              echo "This is the scheduled Pacific-midnight run (cron: $SCHEDULE_CRON; offset: $PACIFIC_OFFSET)."
-              echo "run=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "Skipping the alternate DST cron (cron: $SCHEDULE_CRON; offset: $PACIFIC_OFFSET)."
-              echo "run=false" >> "$GITHUB_OUTPUT"
-            fi
-          else
-            echo "Non-scheduled run; generating the card."
-            echo "run=true" >> "$GITHUB_OUTPUT"
+          DATE="$(TZ=America/Los_Angeles date +%F)"
+          DEPLOYED_DATE="$(cat .github/last-deployed-date 2>/dev/null || true)"
+          LATEST_DATE=""
+          IMAGE_FILE=""
+
+          if [ -f docs/latest.json ]; then
+            LATEST_DATE="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("date", ""))')"
+            IMAGE_URL="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("image", ""))')"
+            IMAGE_FILE="docs/\${IMAGE_URL##*/}"
           fi
 
-      - name: Check out repository
-        if: steps.schedule_gate.outputs.run == 'true'
-        uses: actions/checkout@v4
+          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] &&
+             [ "$LATEST_DATE" = "$DATE" ] &&
+             [ "$DEPLOYED_DATE" = "$DATE" ] &&
+             [ -n "$IMAGE_FILE" ] && [ -s "$IMAGE_FILE" ] &&
+             [ -s docs/daily.png ]; then
+            echo "Today's card is already deployed and its files are present."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Today's card needs generation or deployment."
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
-        if: steps.schedule_gate.outputs.run == 'true'
+        if: steps.due.outputs.run == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install Pillow
-        if: steps.schedule_gate.outputs.run == 'true'
+        if: steps.due.outputs.run == 'true'
         run: pip install Pillow
 
-      - name: Generate today's card
-        if: steps.schedule_gate.outputs.run == 'true'
+      - name: Generate today's card (or reuse an existing one)
+        if: steps.due.outputs.run == 'true'
         run: |
           set -euo pipefail
-          DATE="$(TZ=America/Los_Angeles date +%F)"
-          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
-          if [ -n "${EXISTING}" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
-            echo "Today's card already exists: ${EXISTING}"
-            cp "${EXISTING}" docs/weather.png
-            cp "${EXISTING}" docs/daily.png
+          DATE="${{ steps.due.outputs.date }}"
+          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-$DATE-*.png" -print -quit)"
+          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "Reusing today's generated card: $EXISTING"
+            cp "$EXISTING" docs/weather.png
+            cp "$EXISTING" docs/daily.png
           else
             python generate.py
             cp docs/weather.png docs/daily.png
           fi
 
-      - name: Create uniquely named image and latest pointer
-        if: steps.schedule_gate.outputs.run == 'true'
-        id: publishinfo
+      - name: Create image version and latest pointer
+        if: steps.due.outputs.run == 'true'
         run: |
           set -euo pipefail
-          DATE="$(TZ=America/Los_Angeles date +%F)"
-          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-${DATE}-*.png" -print -quit)"
+          DATE="${{ steps.due.outputs.date }}"
+          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-$DATE-*.png" -print -quit)"
 
-          if [ -n "${EXISTING}" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
-            FILE="$(basename "${EXISTING}")"
-            cp "${EXISTING}" docs/weather.png
-            echo "Reusing today's existing card: ${FILE}"
+          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            FILE="$(basename "$EXISTING")"
           else
-            VERSION="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-            FILE="weather-${DATE}-${VERSION}.png"
-            cp docs/weather.png "docs/${FILE}"
+            FILE="weather-$DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.png"
+            cp docs/weather.png "docs/$FILE"
           fi
 
-          URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/${FILE}"
-          IMAGE_HASH="$(sha256sum docs/weather.png | cut -c1-16)"
+          URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/$FILE"
           printf '{\n  "date": "%s",\n  "image": "%s"\n}\n' "$DATE" "$URL" > docs/latest.json
-          echo "image_url=${URL}" >> "$GITHUB_OUTPUT"
-          echo "date=${DATE}" >> "$GITHUB_OUTPUT"
-          echo "idempotency_key=weather-${DATE}-${IMAGE_HASH}" >> "$GITHUB_OUTPUT"
-
           {
-            echo "## PicPak image"
-            echo ""
-            echo "Image URL:"
-            echo ""
-            echo "$URL"
-            echo ""
+            echo "## PicPak weather card"
+            echo
+            echo "Date: $DATE"
+            echo
+            echo "Image: $URL"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove generated images older than 30 days
-        if: steps.schedule_gate.outputs.run == 'true'
-        run: |
-          find docs -maxdepth 1 -type f -name 'weather-*.png' -mtime +30 -print -delete
+        if: steps.due.outputs.run == 'true'
+        run: find docs -maxdepth 1 -type f -name 'weather-*.png' -mtime +30 -delete
 
-      # GITHUB_TOKEN commits do not trigger a second workflow, so deploy
-      # GitHub Pages directly from this run using the generated docs/.
+      # Commit the source files before deploying. If Pages deployment fails,
+      # the next poll can reuse this exact card and retry deployment.
+      - name: Commit generated card
+        if: steps.due.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/weather.png docs/daily.png docs/weather-*.png docs/latest.json fact_history.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update daily weather card"
+            git push origin HEAD:main
+          else
+            echo "No generated content changes to commit."
+          fi
+
       - name: Set up GitHub Pages
-        if: steps.schedule_gate.outputs.run == 'true'
+        if: steps.due.outputs.run == 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload GitHub Pages artifact
-        if: steps.schedule_gate.outputs.run == 'true'
+        if: steps.due.outputs.run == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
-          path: './docs'
+          path: "./docs"
 
       - name: Deploy GitHub Pages
-        if: steps.schedule_gate.outputs.run == 'true'
-        id: deployment
+        if: steps.due.outputs.run == 'true'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Commit generated images
-        if: steps.schedule_gate.outputs.run == 'true'
+      # This marker is written only after Pages reports a successful deploy.
+      # If deployment or this commit fails, a later poll retries safely.
+      - name: Record successful deployment
+        if: steps.due.outputs.run == 'true'
         run: |
+          set -euo pipefail
+          mkdir -p .github
+          printf '%s\n' "${{ steps.due.outputs.date }}" > .github/last-deployed-date
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/weather.png docs/daily.png docs/weather-*.png docs/latest.json fact_history.json
-          git diff --cached --quiet || git commit -m "Update daily weather card"
-          git push
+          git add .github/last-deployed-date
+          if ! git diff --cached --quiet; then
+            git commit -m "Record successful Pages deployment"
+            git push origin HEAD:main
+          fi
