@@ -44,7 +44,7 @@ jobs:
             IMAGE_FILE="docs/${IMAGE_URL##*/}"
           fi
 
-          if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] &&
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] &&
              [ "$LATEST_DATE" = "$DATE" ] &&
              [ "$DEPLOYED_DATE" = "$DATE" ] &&
              [ -n "$IMAGE_FILE" ] && [ -s "$IMAGE_FILE" ] &&
