@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'photos.py'
+      - '.github/workflows/google-photos.yml'
   workflow_dispatch:
+  # Retry pending photos throughout the day. PicPak may be full on one
+  # attempt; later polls refill slots as the device consumes queued images.
   schedule:
-    - cron: "1 15 * * *"
-    - cron: "1 16 * * *"
+    - cron: "*/30 * * * *"
 
 concurrency:
   group: picpak-black-main
@@ -21,20 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Check whether this scheduled run is the Pacific 8:01 AM run
+      - name: Enable this refill attempt
         id: schedule_gate
         run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            if [ "$(TZ=America/Los_Angeles date +%H:%M)" = "08:01" ]; then
-              echo "run=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "Not 8:01 AM Pacific; skipping the DST alternate."
-              echo "run=false" >> "$GITHUB_OUTPUT"
-            fi
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
 
       - name: Check out repository
         if: steps.schedule_gate.outputs.run == 'true'
