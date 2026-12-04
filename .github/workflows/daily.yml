@@ -41,7 +41,7 @@ jobs:
           if [ -f docs/latest.json ]; then
             LATEST_DATE="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("date", ""))')"
             IMAGE_URL="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("image", ""))')"
-            IMAGE_FILE="docs/\${IMAGE_URL##*/}"
+            IMAGE_FILE="docs/${IMAGE_URL##*/}"
           fi
 
           if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] &&
