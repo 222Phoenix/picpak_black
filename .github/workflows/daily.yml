@@ -1,8 +1,6 @@
 name: Daily PicPak Weather
 
 on:
-  # Poll throughout the day. A failed/missed run is retried automatically
-  # by the next poll; no DST-specific cron math is required.
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
@@ -39,13 +37,11 @@ jobs:
           DEPLOYED_DATE="$(cat .github/last-deployed-date 2>/dev/null || true)"
           LATEST_DATE=""
           IMAGE_FILE=""
-
           if [ -f docs/latest.json ]; then
             LATEST_DATE="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("date", ""))')"
             IMAGE_URL="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("image", ""))')"
             IMAGE_FILE="docs/${IMAGE_URL##*/}"
           fi
-
           if [ "$GITHUB_EVENT_NAME" = "schedule" ] &&
              [ "$LATEST_DATE" = "$DATE" ] &&
              [ "$DEPLOYED_DATE" = "$DATE" ] &&
@@ -69,35 +65,20 @@ jobs:
         if: steps.due.outputs.run == 'true'
         run: pip install Pillow
 
-      - name: Generate today's card (or reuse an existing one)
+      - name: Generate today's card
         if: steps.due.outputs.run == 'true'
         run: |
           set -euo pipefail
-          DATE="${{ steps.due.outputs.date }}"
-          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-$DATE-*.png" -print -quit)"
-          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            echo "Reusing today's generated card: $EXISTING"
-            cp "$EXISTING" docs/weather.png
-            cp "$EXISTING" docs/daily.png
-          else
-            python generate.py
-            cp docs/weather.png docs/daily.png
-          fi
+          python generate.py
+          cp docs/weather.png docs/daily.png
 
       - name: Create image version and latest pointer
         if: steps.due.outputs.run == 'true'
         run: |
           set -euo pipefail
           DATE="${{ steps.due.outputs.date }}"
-          EXISTING="$(find docs -maxdepth 1 -type f -name "weather-$DATE-*.png" -print -quit)"
-
-          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
-            FILE="$(basename "$EXISTING")"
-          else
-            FILE="weather-$DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.png"
-            cp docs/weather.png "docs/$FILE"
-          fi
-
+          FILE="weather-$DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.png"
+          cp docs/weather.png "docs/$FILE"
           URL="https://raw.githubusercontent.com/222Phoenix/picpak_black/main/docs/$FILE"
           printf '{\n  "date": "%s",\n  "image": "%s"\n}\n' "$DATE" "$URL" > docs/latest.json
           {
@@ -112,8 +93,6 @@ jobs:
         if: steps.due.outputs.run == 'true'
         run: find docs -maxdepth 1 -type f -name 'weather-*.png' -mtime +30 -delete
 
-      # Commit the source files before deploying. If Pages deployment fails,
-      # the next poll can reuse this exact card and retry deployment.
       - name: Commit generated card
         if: steps.due.outputs.run == 'true'
         run: |
@@ -139,8 +118,6 @@ jobs:
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: "./docs"
 
-      # The Pages artifact API can lag behind a successful artifact upload.
-      # Wait for its metadata to become visible before asking deploy-pages to find it.
       - name: Wait for GitHub Pages artifact indexing
         if: steps.due.outputs.run == 'true'
         run: sleep 30
@@ -151,8 +128,6 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # This marker is written only after Pages reports a successful deploy.
-      # If deployment or this commit fails, a later poll retries safely.
       - name: Record successful deployment
         if: steps.due.outputs.run == 'true'
         run: |
