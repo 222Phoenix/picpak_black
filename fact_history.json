@@ -70,6 +70,13 @@
       "source": "Dumb APIs",
       "date": "2026-12-04",
       "sha256": "7fa7bca7e1e7c7982b29d9a32254e3f9d0dcd556e6513fe8b94515aeab2e8aaf"
+    },
+    {
+      "text": "Dolphins give each other names and will answer to it even when called by dolphins they don't know.",
+      "author": "Fun Fact of the Day",
+      "source": "Fun Fact of the Day",
+      "date": "2026-12-05",
+      "sha256": "57be85fc84c0b628dd00fbbf7061802e8d491bae32108773a30b0e3dabd82d70"
     }
   ]
 }
