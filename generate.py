@@ -103,7 +103,7 @@ def _short_fact(text, limit=220):
 
 
 def daily_fact_candidates():
-    """Existing Daily Facts source; try its feeds, then its homepage."""
+    """Read Daily Facts RSS feeds only; never treat page headings as facts."""
     import xml.etree.ElementTree as ET
 
     rss_urls = [
@@ -119,20 +119,17 @@ def daily_fact_candidates():
                 title = clean_html(item.findtext("title") or "")
                 description = clean_html(item.findtext("description") or "")
                 fact = _short_fact(description or title)
-                if fact:
-                    candidates.append({"text": fact, "author": "Daily Facts", "source": "Daily Facts"})
+                # Reject category/source labels and other non-fact metadata.
+                if not fact or "source:" in fact.casefold() or len(fact) < 35:
+                    continue
+                candidates.append({"text": fact, "author": "Daily Facts", "source": "Daily Facts"})
             if candidates:
                 return candidates
         except Exception:
             continue
 
-    html = fetch_text("https://www.todaysdailyfact.com/")
-    headings = re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", html, re.I | re.S)
-    for heading in headings:
-        fact = _short_fact(heading)
-        if fact and fact.lower() not in {"fact of the day", "daily facts"}:
-            return [{"text": fact, "author": "Daily Facts", "source": "Daily Facts"}]
-    raise RuntimeError("Could not retrieve Daily Facts entries")
+    # Let choose_fresh_fact() try the other configured fact providers.
+    raise RuntimeError("Daily Facts RSS feeds contained no usable entries")
 
 
 def fun_fact_of_the_day_candidates():
