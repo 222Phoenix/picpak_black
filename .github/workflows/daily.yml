@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           DATE="${{ steps.due.outputs.date }}"
           EXISTING="$(find docs -maxdepth 1 -type f -name "weather-$DATE-*.png" -print -quit)"
-          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             echo "Reusing today's generated card: $EXISTING"
             cp "$EXISTING" docs/weather.png
             cp "$EXISTING" docs/daily.png
@@ -91,7 +91,7 @@ jobs:
           DATE="${{ steps.due.outputs.date }}"
           EXISTING="$(find docs -maxdepth 1 -type f -name "weather-$DATE-*.png" -print -quit)"
 
-          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+          if [ -n "$EXISTING" ] && [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
             FILE="$(basename "$EXISTING")"
           else
             FILE="weather-$DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.png"
