@@ -9,6 +9,8 @@ on:
   push:
     paths:
       - ".github/workflows/daily.yml"
+      - "generate.py"
+      - "fact_history.json"
 
 concurrency:
   group: picpak-black-main
