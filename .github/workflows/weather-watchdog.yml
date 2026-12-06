@@ -1,0 +1,120 @@
+name: PicPak Weather Watchdog
+
+on:
+  # Independent fallback check, offset from the weather workflow schedule.
+  schedule:
+    - cron: "13,43 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: picpak-black-weather-watchdog
+  cancel-in-progress: true
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check whether today's Alameda card is published
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const paths = {
+              latest: "docs/latest.json",
+              deployed: ".github/last-deployed-date",
+              daily: "docs/daily.png"
+            };
+
+            async function getFile(path) {
+              try {
+                const response = await github.rest.repos.getContent({
+                  owner, repo, path, ref: "main"
+                });
+                const file = response.data;
+                if (Array.isArray(file) || file.type !== "file") return null;
+                return file;
+              } catch (error) {
+                if (error.status === 404) return null;
+                throw error;
+              }
+            }
+
+            const latestFile = await getFile(paths.latest);
+            const deployedFile = await getFile(paths.deployed);
+            const dailyFile = await getFile(paths.daily);
+
+            const parts = new Intl.DateTimeFormat("en-US", {
+              timeZone: "America/Los_Angeles",
+              year: "numeric",
+              month: "2-digit",
+              day: "2-digit"
+            }).formatToParts(new Date());
+            const part = Object.fromEntries(parts.map(item => [item.type, item.value]));
+            const today = `${part.year}-${part.month}-${part.day}`;
+
+            let latest = null;
+            if (latestFile?.content) {
+              latest = JSON.parse(
+                Buffer.from(latestFile.content, "base64").toString("utf8")
+              );
+            }
+
+            let imageExists = false;
+            if (latest?.image) {
+              const filename = new URL(latest.image).pathname.split("/").pop();
+              if (filename && filename.startsWith("weather-")) {
+                const imageFile = await getFile(`docs/${filename}`);
+                imageExists = Boolean(imageFile && imageFile.size > 0);
+              }
+            }
+
+            const deployed = deployedFile?.content
+              ? Buffer.from(deployedFile.content, "base64").toString("utf8").trim()
+              : "";
+
+            const healthy =
+              latest?.date === today &&
+              deployed === today &&
+              dailyFile?.size > 0 &&
+              imageExists;
+
+            if (healthy) {
+              core.info(`Today's card (${today}) is present and marked deployed.`);
+              return;
+            }
+
+            core.warning(
+              `Card is stale or incomplete. Today=${today}, latest=${latest?.date ?? "missing"}, deployed=${deployed || "missing"}, daily.png=${Boolean(dailyFile?.size)}, versioned image=${imageExists}.`
+            );
+
+            const runs = await github.rest.actions.listWorkflowRuns({
+              owner,
+              repo,
+              workflow_id: "daily.yml",
+              branch: "main",
+              per_page: 20
+            });
+            const active = runs.data.workflow_runs.find(run =>
+              ["queued", "in_progress", "waiting", "requested"].includes(run.status)
+            );
+
+            if (active) {
+              core.info(
+                `Weather workflow #${active.run_number} is already ${active.status}; not starting a duplicate.`
+              );
+              return;
+            }
+
+            await github.rest.actions.createWorkflowDispatch({
+              owner,
+              repo,
+              workflow_id: "daily.yml",
+              ref: "main"
+            });
+            core.notice("Dispatched the weather workflow because today's card was not fully published.");
