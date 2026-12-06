@@ -12,7 +12,7 @@ on:
     - cron: "*/30 * * * *"
 
 concurrency:
-  group: picpak-black-main
+  group: picpak-black-photos
   cancel-in-progress: false
 
 permissions:
