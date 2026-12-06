@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: "13,43 * * * *"
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/weather-watchdog.yml"
 
 concurrency:
   group: picpak-black-weather-watchdog
