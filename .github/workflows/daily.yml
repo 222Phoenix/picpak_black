@@ -1,6 +1,7 @@
 name: Daily PicPak Weather
 
 on:
+  # Poll every 30 minutes; the card date is always computed in Alameda time.
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
