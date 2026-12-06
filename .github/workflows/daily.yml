@@ -3,7 +3,7 @@ name: Daily PicPak Weather
 on:
   # Poll every 30 minutes; the card date is always computed in Alameda time.
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
   push:
     paths:
@@ -12,7 +12,7 @@ on:
       - "fact_history.json"
 
 concurrency:
-  group: picpak-black-main
+  group: picpak-black-weather
   cancel-in-progress: false
 
 permissions:
@@ -103,6 +103,7 @@ jobs:
           git add docs/weather.png docs/daily.png docs/weather-*.png docs/latest.json fact_history.json
           if ! git diff --cached --quiet; then
             git commit -m "Update daily weather card"
+            git pull --rebase origin main
             git push origin HEAD:main
           else
             echo "No generated content changes to commit."
@@ -111,6 +112,10 @@ jobs:
       - name: Set up GitHub Pages
         if: steps.due.outputs.run == 'true'
         uses: actions/configure-pages@v5
+
+      - name: Sync latest repository changes before publishing
+        if: steps.due.outputs.run == 'true'
+        run: git pull --rebase origin main
 
       - name: Upload GitHub Pages artifact
         if: steps.due.outputs.run == 'true'
