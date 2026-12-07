@@ -1,9 +1,10 @@
 name: Daily PicPak Weather
 
 on:
-  # Poll every 30 minutes; the card date is always computed in Alameda time.
+  # Check at 12:11 AM Pacific, then every 15 minutes as a recovery check.
+  # Pacific time is always a whole-hour offset from UTC, so minute 11 stays minute 11.
   schedule:
-    - cron: "7,22,37,52 * * * *"
+    - cron: "11,26,41,56 * * * *"
   workflow_dispatch:
   push:
     paths:
