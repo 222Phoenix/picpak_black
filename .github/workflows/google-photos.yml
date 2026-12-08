@@ -1,10 +1,7 @@
 name: Google Photos PicPak
 
 on:
-  push:
-    paths:
-      - 'photos.py'
-      - '.github/workflows/google-photos.yml'
+  # Manual only: prevent repository changes from refilling PicPak with photos.
   workflow_dispatch:
 
 concurrency:
