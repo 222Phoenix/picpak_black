@@ -1,7 +1,7 @@
 name: Daily PicPak Weather
 
 on:
-  # Check at 12:11 AM Pacific, then every 15 minutes as a recovery check.
+  # Check frequently around midnight Pacific; GitHub may delay scheduled runs.
   # Pacific time is always a whole-hour offset from UTC, so minute 11 stays minute 11.
   schedule:
     - cron: "11,26,41,56 * * * *"
