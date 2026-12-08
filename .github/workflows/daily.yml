@@ -135,6 +135,57 @@ jobs:
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
+      - name: Push daily card to stock PicPak
+        if: steps.due.outputs.run == 'true'
+        env:
+          PICPAK_API_BASE: https://api.picpak.org
+          PICPAK_API_KEY: ${{ secrets.PICPAK_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PICPAK_API_KEY:-}" ]; then
+            echo "PICPAK_API_KEY is not configured in GitHub Actions secrets." >&2
+            exit 1
+          fi
+
+          DATE="${{ steps.due.outputs.date }}"
+          IMAGE_URL="$(python -c 'import json; print(json.load(open("docs/latest.json"))["image"])')"
+          RESPONSE="$(mktemp)"
+          trap 'rm -f "$RESPONSE"' EXIT
+
+          HTTP_CODE="$(curl -sS --connect-timeout 10 --max-time 60 \
+            -o "$RESPONSE" -w '%{http_code}' \
+            "$PICPAK_API_BASE/v1/open/contents/image" \
+            -H "Authorization: Bearer $PICPAK_API_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Idempotency-Key: daily-weather-$DATE" \
+            -H "User-Agent: picpak_black-github-actions/1.0" \
+            --data-binary @- <<JSON
+          {
+            "image_url": "$IMAGE_URL",
+            "type": "rendered",
+            "dither": "auto"
+          }
+          JSON
+          )"
+
+          if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
+            echo "PicPak returned HTTP $HTTP_CODE." >&2
+            cat "$RESPONSE" >&2
+            exit 1
+          fi
+
+          python - "$RESPONSE" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as f:
+              result = json.load(f)
+          if result.get("err_code", 0) != 0:
+              raise SystemExit("PicPak API error {}: {}".format(
+                  result.get("err_code"), result.get("err_msg", "unknown error")))
+          data = result.get("data", {})
+          print("PicPak accepted daily weather card: content_id={}, slot={}, status={}".format(
+              data.get("content_id"), data.get("slot_no"), data.get("status")))
+          PY
+
       - name: Record successful deployment
         if: steps.due.outputs.run == 'true'
         run: |
