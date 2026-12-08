@@ -1,13 +1,13 @@
 {
-  "date": "2026-12-04",
+  "date": "2026-12-07",
   "album_photo_count": 94,
   "photo_count": 10,
   "photos": [
     {
-      "file": "photo-47454029053-001.jpg",
-      "sha256": "0c2615ab67857504a8824ff5530eb4418c0afcc99a8cfa17e24f0693eb0d46b0",
+      "file": "photo-48011663404-001.jpg",
+      "sha256": "0b457b1ab1f254a1a6ad3eceee218c16f4e11818ec6b316770283ad4d9c39c1a",
       "framing": {
-        "detected_faces": 7,
+        "detected_faces": 9,
         "detected_people": 0,
         "crop_box": [
           0,
@@ -22,115 +22,97 @@
       }
     },
     {
-      "file": "photo-47454029053-002.jpg",
-      "sha256": "4a78b716d3f96a082b76030a380fb6843887b9f75680837f883bbf151d47671c",
+      "file": "photo-48011663404-002.jpg",
+      "sha256": "60ae71045d70543883fc342b636b5e4cddc18df1e233c88704829fff58a0cfe2",
       "framing": {
-        "detected_faces": 5,
-        "detected_people": 3,
-        "crop_box": [
-          0,
-          0,
-          368,
-          900
-        ],
-        "source_size": [
-          368,
-          900
-        ]
-      }
-    },
-    {
-      "file": "photo-47454029053-003.jpg",
-      "sha256": "445788dc2f0ab1d166160e958d6e9054684732ee0ac68398dc88546545de2271",
-      "framing": {
-        "detected_faces": 8,
-        "detected_people": 1,
-        "crop_box": [
-          0,
-          0,
-          675,
-          900
-        ],
-        "source_size": [
-          675,
-          900
-        ]
-      }
-    },
-    {
-      "file": "photo-47454029053-004.jpg",
-      "sha256": "fbecb284aa5b585b8a8431bdb8a4541c0e06910237683c64862fde3ab080a2f9",
-      "framing": {
-        "detected_faces": 5,
-        "detected_people": 1,
-        "crop_box": [
-          0,
-          197,
-          675,
-          703
-        ],
-        "source_size": [
-          675,
-          900
-        ]
-      }
-    },
-    {
-      "file": "photo-47454029053-005.jpg",
-      "sha256": "00dbec8cb0e6e9cfbfbe9c661d301549c50a3b276c177191bc85a639def92f77",
-      "framing": {
-        "detected_faces": 6,
-        "detected_people": 1,
-        "crop_box": [
-          0,
-          0,
-          900,
-          900
-        ],
-        "source_size": [
-          900,
-          900
-        ]
-      }
-    },
-    {
-      "file": "photo-47454029053-006.jpg",
-      "sha256": "fddc5455975b2497a945cdf76e177e8cb8b674ed6e178b33db46cb75d8f4b080",
-      "framing": {
-        "detected_faces": 6,
+        "detected_faces": 13,
         "detected_people": 0,
         "crop_box": [
           0,
           0,
-          676,
+          675,
           900
         ],
         "source_size": [
-          676,
+          675,
           900
         ]
       }
     },
     {
-      "file": "photo-47454029053-007.jpg",
-      "sha256": "37dd28aed91ccfbef436e8ccf9815d0efce8738c0f5f1a47f8ad5095badfe39f",
+      "file": "photo-48011663404-003.jpg",
+      "sha256": "4226fdfcdf98f06edb57609f22c5aa5a968f4db121905abe7be88f0866a0c036",
       "framing": {
-        "detected_faces": 7,
+        "detected_faces": 4,
+        "detected_people": 0,
+        "crop_box": [
+          0,
+          41,
+          675,
+          547
+        ],
+        "source_size": [
+          675,
+          900
+        ]
+      }
+    },
+    {
+      "file": "photo-48011663404-004.jpg",
+      "sha256": "e5200b2ee04bc22f65000d7c2c286d31e86ba4b6acfb9448561f10fec9cedd47",
+      "framing": {
+        "detected_faces": 3,
         "detected_people": 0,
         "crop_box": [
           0,
           0,
-          676,
+          1200,
           900
         ],
         "source_size": [
-          676,
+          1200,
           900
         ]
       }
     },
     {
-      "file": "photo-47454029053-008.jpg",
+      "file": "photo-48011663404-005.jpg",
+      "sha256": "94466ceee80c7ab74abb6dfae2ff0dad3f77c67e0ab54918b7e8a6f12f934205",
+      "framing": {
+        "detected_faces": 11,
+        "detected_people": 0,
+        "crop_box": [
+          0,
+          142,
+          675,
+          648
+        ],
+        "source_size": [
+          675,
+          900
+        ]
+      }
+    },
+    {
+      "file": "photo-48011663404-006.jpg",
+      "sha256": "322fd30c06c28d44b03fecc10a81d4b0ea42b9a128a5d686695a0d7aa4ca2043",
+      "framing": {
+        "detected_faces": 2,
+        "detected_people": 0,
+        "crop_box": [
+          0,
+          0,
+          927,
+          900
+        ],
+        "source_size": [
+          927,
+          900
+        ]
+      }
+    },
+    {
+      "file": "photo-48011663404-007.jpg",
       "sha256": "395f80aff01282ce9d2f104de01e28fc16849822e43b463ca259f7a5ae797863",
       "framing": {
         "detected_faces": 14,
@@ -148,38 +130,56 @@
       }
     },
     {
-      "file": "photo-47454029053-009.jpg",
-      "sha256": "1df3b0114be17c10f3d1baf9800e08f619602ce09fdece14978c4ca05c84da58",
+      "file": "photo-48011663404-008.jpg",
+      "sha256": "47370548f14870b1e0077dff9133ffd9b0fc9e54317389cfc8ce4f7cb69d3df4",
       "framing": {
-        "detected_faces": 1,
+        "detected_faces": 25,
         "detected_people": 0,
         "crop_box": [
           0,
-          112,
-          900,
-          787
+          38,
+          675,
+          544
         ],
         "source_size": [
-          900,
+          675,
           900
         ]
       }
     },
     {
-      "file": "photo-47454029053-010.jpg",
-      "sha256": "01e1a93be909bbedc77c06582886e9df0d1ec864a9905c37e24881fe721e9e78",
+      "file": "photo-48011663404-009.jpg",
+      "sha256": "18ed2cb47d3105e8237acdb4f0d0f4d29501e9e24059b6e6a2656b8e38fc89c9",
       "framing": {
-        "detected_faces": 6,
+        "detected_faces": 5,
         "detected_people": 0,
         "crop_box": [
           0,
           0,
-          638,
-          853
+          1200,
+          900
         ],
         "source_size": [
-          638,
-          853
+          1200,
+          900
+        ]
+      }
+    },
+    {
+      "file": "photo-48011663404-010.jpg",
+      "sha256": "6d1932eba06474f09068be80bdaeee6b10e176cf24596fd23d5872a584e1b9a2",
+      "framing": {
+        "detected_faces": 4,
+        "detected_people": 0,
+        "crop_box": [
+          0,
+          110,
+          908,
+          791
+        ],
+        "source_size": [
+          908,
+          900
         ]
       }
     }
