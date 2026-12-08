@@ -6,10 +6,6 @@ on:
       - 'photos.py'
       - '.github/workflows/google-photos.yml'
   workflow_dispatch:
-  # Retry pending photos throughout the day. PicPak may be full on one
-  # attempt; later polls refill slots as the device consumes queued images.
-  schedule:
-    - cron: "*/30 * * * *"
 
 concurrency:
   group: picpak-black-photos
