@@ -119,6 +119,13 @@
       "source": "DailyFacts.org",
       "date": "2026-12-08",
       "sha256": "d62c389432c357091243d77f818d73cb85d31dee9403698400fbc78526f8ea87"
+    },
+    {
+      "text": "Binturongs smell like popcorn because their urine contains one of the compounds responsible for popcorn's aroma.",
+      "author": "Dumb APIs",
+      "source": "Dumb APIs",
+      "date": "2026-12-09",
+      "sha256": "c16becdf43c1c65d52589d87b4e0a78a422fcc2be705b4cb067c419b8db7a338"
     }
   ]
 }
