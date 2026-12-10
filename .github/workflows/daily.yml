@@ -6,6 +6,8 @@ on:
   schedule:
     - cron: "11,26,41,56 * * * *"
   workflow_dispatch:
+  repository_dispatch:
+    types: [picpak-weather-check]
   push:
     paths:
       - ".github/workflows/daily.yml"
@@ -44,7 +46,7 @@ jobs:
             IMAGE_URL="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("image", ""))')"
             IMAGE_FILE="docs/${IMAGE_URL##*/}"
           fi
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ] &&
+          if { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "repository_dispatch" ]; } &&
              [ "$LATEST_DATE" = "$DATE" ] &&
              [ "$DEPLOYED_DATE" = "$DATE" ] &&
              [ -n "$IMAGE_FILE" ] && [ -s "$IMAGE_FILE" ] &&
