@@ -126,6 +126,13 @@
       "source": "Dumb APIs",
       "date": "2026-12-09",
       "sha256": "c16becdf43c1c65d52589d87b4e0a78a422fcc2be705b4cb067c419b8db7a338"
+    },
+    {
+      "text": "Japan's criminal courts have a 99% conviction rate.",
+      "author": "Fun Fact of the Day",
+      "source": "Fun Fact of the Day",
+      "date": "2026-12-10",
+      "sha256": "5aa6110b66df796df343ad2d40e39be84c39e4beccb935389e22f8b98babd42a"
     }
   ]
 }
