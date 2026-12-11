@@ -478,24 +478,41 @@ def draw_card(forecast, mode, content):
         tb = d.textbbox((0, 0), temp_text, font=tf)
         d.text((cx-(tb[2]-tb[0])/2, 142), temp_text, fill=BLACK, font=tf)
 
-        # Center and wrap the condition within the card width.
-        sf = fit_text(d, p["short"], right-left-14, 11, False, 9)
+        # Use a larger condition label, wrapping to at most two centered lines.
+        # Choose the largest font that keeps every word inside this forecast column.
+        condition_width = right-left-14
         words = p["short"].split()
+        sf = font(14, False)
         desc_lines = []
-        line = ""
-        for word in words:
-            trial = (line + " " + word).strip()
-            if d.textlength(trial, font=sf) <= right-left-14:
-                line = trial
-            else:
-                if line:
-                    desc_lines.append(line)
-                line = word
-        if line:
-            desc_lines.append(line)
-        for i, desc in enumerate(desc_lines[:2]):
+        for size in range(14, 8, -1):
+            candidate_font = font(size, False)
+            candidate_lines = []
+            line = ""
+            fits = True
+            for word in words:
+                if d.textlength(word, font=candidate_font) > condition_width:
+                    fits = False
+                    break
+                trial = (line + " " + word).strip()
+                if d.textlength(trial, font=candidate_font) <= condition_width:
+                    line = trial
+                else:
+                    if line:
+                        candidate_lines.append(line)
+                    line = word
+            if line:
+                candidate_lines.append(line)
+            if fits and len(candidate_lines) <= 2:
+                sf = candidate_font
+                desc_lines = candidate_lines
+                break
+        if not desc_lines:
+            # Last-resort fallback for unusually long NWS descriptions.
+            sf = font(9, False)
+            desc_lines = [p["short"][:24]]
+        for i, desc in enumerate(desc_lines):
             dw = d.textlength(desc, font=sf)
-            d.text((cx-dw/2, 175+i*13), desc, fill=BLACK, font=sf)
+            d.text((cx-dw/2, 174+i*16), desc, fill=BLACK, font=sf)
 
     # Two dividers connect the header and lower horizontal rules.
     d.line((136, 54, 136, 222), fill=BLACK, width=2)
