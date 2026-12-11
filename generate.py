@@ -28,6 +28,7 @@ YELLOW = (255, 195, 0)
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "docs" / "weather.png"
 FACT_HISTORY = ROOT / "fact_history.json"
+DAILY_FACT = ROOT / "daily_fact.json"
 FACT_HISTORY_LIMIT = 365
 FACT_SIMILARITY_THRESHOLD = 0.88
 
@@ -296,10 +297,25 @@ FACT_SOURCES = [
 
 
 def choose_fresh_fact():
-    """Rotate source preference daily, falling through on errors or repeats."""
+    """Reuse today's persisted fact; select and persist a new one only once per date."""
     from zoneinfo import ZoneInfo
 
     today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    today_text = today.isoformat()
+
+    # A prior run may have generated the card but failed during deployment.
+    # Reuse its fact so every retry for this Pacific date produces the same card.
+    if DAILY_FACT.exists():
+        try:
+            saved = json.loads(DAILY_FACT.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Could not read daily fact: {DAILY_FACT}") from exc
+        if saved.get("date") == today_text and isinstance(saved.get("fact"), dict):
+            candidate = saved["fact"]
+            if candidate.get("text"):
+                print(f"Reusing saved daily fact for {today_text}: {candidate['text']}")
+                return "fact", candidate
+
     history = load_fact_history()
     first = today.toordinal() % len(FACT_SOURCES)
     errors = []
@@ -316,7 +332,7 @@ def choose_fresh_fact():
         for candidate in candidates:
             if is_duplicate_fact(candidate, history):
                 continue
-            candidate["date"] = today.isoformat()
+            candidate["date"] = today_text
             candidate["sha256"] = fact_fingerprint(candidate["text"])
             history.append(candidate)
             history = history[-FACT_HISTORY_LIMIT:]
@@ -324,6 +340,11 @@ def choose_fresh_fact():
                 json.dumps({"version": 1, "facts": history}, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
+            DAILY_FACT.write_text(
+                json.dumps({"date": today_text, "fact": candidate}, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            print(f"Selected and saved daily fact for {today_text}: {candidate['text']}")
             return "fact", candidate
 
     detail = "; ".join(errors)
