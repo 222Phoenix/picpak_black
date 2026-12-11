@@ -4,7 +4,7 @@ on:
   # Check frequently around midnight Pacific; GitHub may delay scheduled runs.
   # Pacific time is always a whole-hour offset from UTC, so minute 11 stays minute 11.
   schedule:
-    - cron: "11,26,41,56 * * * *"
+    - cron: "5,20,35,50 * * * *"
   workflow_dispatch:
   repository_dispatch:
     types: [picpak-weather-check]
