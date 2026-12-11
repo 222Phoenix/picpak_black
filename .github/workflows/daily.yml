@@ -92,9 +92,24 @@ jobs:
             echo "Image: $URL"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Remove generated images older than 30 days
+      - name: Keep only the latest 30 days of generated cards
         if: steps.due.outputs.run == 'true'
-        run: find docs -maxdepth 1 -type f -name 'weather-*.png' -mtime +30 -delete
+        run: |
+          set -euo pipefail
+          python - "${{ steps.due.outputs.date }}" <<'PY'
+          from datetime import date, timedelta
+          from pathlib import Path
+          import re
+          import sys
+
+          cutoff = date.fromisoformat(sys.argv[1]) - timedelta(days=29)
+          pattern = re.compile(r"weather-(\\d{4}-\\d{2}-\\d{2})-.+\\.png$")
+          for path in Path("docs").glob("weather-*.png"):
+              match = pattern.fullmatch(path.name)
+              if match and date.fromisoformat(match.group(1)) < cutoff:
+                  path.unlink()
+                  print(f"Deleted expired card: {path}")
+          PY
 
       - name: Commit generated card
         if: steps.due.outputs.run == 'true'
@@ -102,7 +117,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/weather.png docs/daily.png docs/weather-*.png docs/latest.json fact_history.json daily_fact.json
+          git add -A docs fact_history.json daily_fact.json
           if ! git diff --cached --quiet; then
             git commit -m "Update daily weather card"
             git pull --rebase origin main
