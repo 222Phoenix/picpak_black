@@ -103,7 +103,7 @@ jobs:
           import sys
 
           cutoff = date.fromisoformat(sys.argv[1]) - timedelta(days=29)
-          pattern = re.compile(r"weather-(\\d{4}-\\d{2}-\\d{2})-.+\\.png$")
+          pattern = re.compile(r"weather-(\d{4}-\d{2}-\d{2})-.+\.png$")
           for path in Path("docs").glob("weather-*.png"):
               match = pattern.fullmatch(path.name)
               if match and date.fromisoformat(match.group(1)) < cutoff:
