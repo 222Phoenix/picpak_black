@@ -154,6 +154,13 @@
       "source": "Fun Fact of the Day",
       "date": "2026-12-11",
       "sha256": "58d84573980d5643fd5d9d0b3e4d9a11f3e25c3e3f2730add7e54222cd8b3f45"
+    },
+    {
+      "text": "Dinosaurs ruled for more than 140 million years before the asteroid hit.",
+      "author": "Who Knew Daily",
+      "source": "Who Knew Daily",
+      "date": "2026-12-12",
+      "sha256": "f6fdf52e4c02c5f552f88cc2ae35d66b3ce03dffb965f3b8a99810c31d362f41"
     }
   ]
 }
