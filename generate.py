@@ -88,6 +88,7 @@ def nws_forecast():
             "unit": period["temperatureUnit"],
             "short": period["shortForecast"],
             "isDaytime": period["isDaytime"],
+            "precip": (period.get("probabilityOfPrecipitation") or {}).get("value"),
         }
 
     return result
@@ -407,35 +408,72 @@ def fit_text(draw, text, max_width, start_size, bold=True, min_size=10):
 
 
 def weather_icon(draw, x, y, kind, scale=1):
-    # Small four-color icons designed specifically for the 400x300 card.
-    r = int(17 * scale)
-    if "sun" in kind.lower() or "clear" in kind.lower():
-        draw.ellipse((x-r, y-r, x+r, y+r), fill=YELLOW, outline=BLACK, width=max(1, int(2*scale)))
-        for dx, dy in [(0,-27),(0,27),(-27,0),(27,0),(-19,-19),(19,-19),(-19,19),(19,19)]:
-            draw.line((x+dx*.8, y+dy*.8, x+dx, y+dy), fill=YELLOW, width=max(2,int(4*scale)))
-    elif "night" in kind.lower():
-        draw.pieslice((x-r, y-r, x+r, y+r), 60, 300, fill=YELLOW, outline=BLACK, width=2)
-        draw.ellipse((x-3, y-r-1, x+r+12, y+5), fill=WHITE)
+    """Draw compact BWRY icons for common NWS forecast conditions."""
+    k = kind.lower()
+    sw = max(1, int(2 * scale))
+
+    def cloud():
+        draw.ellipse((x-28*scale, y-4*scale, x+2*scale, y+18*scale), fill=WHITE, outline=BLACK, width=sw)
+        draw.ellipse((x-10*scale, y-17*scale, x+20*scale, y+18*scale), fill=WHITE, outline=BLACK, width=sw)
+        draw.rounded_rectangle((x-30*scale, y+1*scale, x+25*scale, y+21*scale),
+                               radius=max(3, int(10*scale)), fill=WHITE, outline=BLACK, width=sw)
+
+    def sun(cx, cy, radius):
+        draw.ellipse((cx-radius, cy-radius, cx+radius, cy+radius), fill=YELLOW, outline=BLACK, width=sw)
+        for dx, dy in [(0,-1),(0,1),(-1,0),(1,0),(-.7,-.7),(.7,-.7),(-.7,.7),(.7,.7)]:
+            draw.line((cx+dx*(radius+2*scale), cy+dy*(radius+2*scale),
+                       cx+dx*(radius+9*scale), cy+dy*(radius+9*scale)), fill=BLACK, width=max(1,int(2*scale)))
+
+    if k == "sunny":
+        sun(x, y, 15*scale)
+    elif k == "night":
+        r = 17*scale
+        draw.ellipse((x-r,y-r,x+r,y+r), fill=YELLOW, outline=BLACK, width=sw)
+        draw.ellipse((x-2*scale,y-r-2*scale,x+r+9*scale,y+5*scale), fill=PALE_YELLOW)
+    elif k in ("partly", "night-cloud"):
+        if k == "partly":
+            sun(x-10*scale, y-9*scale, 12*scale)
+        else:
+            r = 12*scale
+            draw.ellipse((x-23*scale,y-23*scale,x+1*scale,y+1*scale), fill=YELLOW, outline=BLACK, width=sw)
+            draw.ellipse((x-10*scale,y-25*scale,x+8*scale,y-3*scale), fill=PALE_YELLOW)
+        cloud()
+    elif k == "fog":
+        cloud()
+        for yy in (y+23*scale, y+29*scale):
+            draw.line((x-22*scale, yy, x+22*scale, yy), fill=BLACK, width=sw)
     else:
-        # Cloud, optionally with sun behind it.
-        if "partly" in kind.lower() or "mostly" in kind.lower():
-            draw.ellipse((x-20, y-23, x+10, y+7), fill=YELLOW, outline=BLACK, width=2)
-        draw.ellipse((x-28, y-4, x+2, y+18), fill=WHITE, outline=BLACK, width=2)
-        draw.ellipse((x-10, y-17, x+20, y+18), fill=WHITE, outline=BLACK, width=2)
-        draw.rounded_rectangle((x-30, y+1, x+25, y+21), radius=10, fill=WHITE, outline=BLACK, width=2)
+        cloud()
+        if k in ("rain", "storm"):
+            for dx in (-15, 0, 15):
+                xx, yy = x+dx*scale, y+25*scale
+                draw.line((xx,yy,xx-4*scale,yy+8*scale), fill=BLACK, width=max(2,int(3*scale)))
+        if k == "snow":
+            for dx in (-14, 0, 14):
+                xx, yy = x+dx*scale, y+29*scale
+                rr = 2.5*scale
+                draw.ellipse((xx-rr,yy-rr,xx+rr,yy+rr), fill=BLACK)
 
 
 def icon_kind(period, short):
     s = short.lower()
+    if any(word in s for word in ("thunder", "t-storm")):
+        return "storm"
+    if any(word in s for word in ("snow", "sleet", "flurr")):
+        return "snow"
+    if any(word in s for word in ("rain", "shower", "drizzle")):
+        return "rain"
+    if any(word in s for word in ("fog", "haze", "mist", "smoke")):
+        return "fog"
     if period == "night":
-        if "clear" in s:
+        if any(word in s for word in ("clear", "fair")):
             return "night"
-        if "partly" in s or "mostly" in s:
+        if any(word in s for word in ("partly", "mostly")):
             return "night-cloud"
-    if "sunny" in s or "clear" in s:
+    if any(word in s for word in ("sunny", "clear", "fair")):
         return "sunny"
-    if "partly" in s or "mostly" in s:
-        return "partly cloudy"
+    if "partly" in s or "mostly sunny" in s:
+        return "partly"
     return "cloudy"
 
 
@@ -456,9 +494,9 @@ def draw_card(forecast, mode, content):
     # The dividers connect the header and lower horizontal rules to form the
     # three boxes without separate rounded rectangles.
     columns = [
-        ("Morning", "morning", 8, 136),
-        ("Noon", "noon", 136, 264),
-        ("Night", "night", 264, 392),
+        ("8 AM", "morning", 8, 136),
+        ("12 PM", "noon", 136, 264),
+        ("9 PM", "night", 264, 392),
     ]
     for label, key, left, right in columns:
         p = forecast[key]
@@ -514,18 +552,20 @@ def draw_card(forecast, mode, content):
             dw = d.textlength(desc, font=sf)
             d.text((cx-dw/2, 174+i*16), desc, fill=BLACK, font=sf)
 
+        # Hourly probability of precipitation from the NWS forecast.
+        precip = p.get("precip")
+        if precip is not None:
+            rain_text = f"Rain {precip}%"
+            rf = font(10, False)
+            rw = d.textlength(rain_text, font=rf)
+            d.text((cx-rw/2, 207), rain_text, fill=BLACK, font=rf)
+
     # Two dividers connect the header and lower horizontal rules.
     d.line((136, 54, 136, 222), fill=BLACK, width=2)
     d.line((264, 54, 264, 222), fill=BLACK, width=2)
     d.line((8, 222, 392, 222), fill=BLACK, width=3)
 
-    # All content types share the same centered body layout and typography.
-    parts = [content["text"]]
-    if content.get("author"):
-        parts.append(f'— {content["author"]}')
-
-    # Wrap each joke/question/answer independently and use the largest font
-    # that fits in the available bottom area.
+    # Keep the fact visually dominant; render its source smaller and lighter.
     def wrap_part(text, face, max_width):
         words = str(text).replace("\\n", " ").split()
         wrapped = []
@@ -538,7 +578,6 @@ def draw_card(forecast, mode, content):
             if line:
                 wrapped.append(line)
                 line = ""
-            # Split a single overlong token rather than letting it overflow.
             piece = ""
             for char in word:
                 candidate = piece + char
@@ -554,32 +593,42 @@ def draw_card(forecast, mode, content):
 
     available_top, available_bottom = 228, 297
     max_width = 372
-    body_font = font(22, True)
-    lines = []
-    for size in range(22, 9, -1):
-        candidate_font = font(size, True)
-        candidate_lines = []
-        for part in parts:
-            candidate_lines.extend(wrap_part(part, candidate_font, max_width))
-        line_height = size + 3
-        if len(candidate_lines) * line_height <= available_bottom - available_top:
-            body_font = candidate_font
-            lines = candidate_lines
-            break
-    if not lines:
-        body_font = font(10, True)
-        lines = []
-        for part in parts:
-            lines.extend(wrap_part(part, body_font, max_width))
+    fact = content["text"]
+    author = content.get("author", "")
+    source_font = font(10, False) if author else None
+    source_lines = wrap_part(f"— {author}", source_font, max_width) if author else []
 
-    line_height = body_font.size + 3
-    total_height = len(lines) * line_height
+    fact_font = font(21, False)
+    fact_lines = []
+    for size in range(21, 11, -1):
+        candidate_font = font(size, False)
+        candidate_lines = wrap_part(fact, candidate_font, max_width)
+        fact_height = len(candidate_lines) * (size + 3)
+        source_height = len(source_lines) * 13 + (5 if source_lines else 0)
+        if fact_height + source_height <= available_bottom - available_top:
+            fact_font = candidate_font
+            fact_lines = candidate_lines
+            break
+    if not fact_lines:
+        fact_font = font(12, False)
+        fact_lines = wrap_part(fact, fact_font, max_width)
+
+    fact_height = len(fact_lines) * (fact_font.size + 3)
+    source_height = len(source_lines) * 13 + (5 if source_lines else 0)
+    total_height = fact_height + source_height
     y = available_top + max(0, (available_bottom - available_top - total_height) // 2)
-    for line in lines:
-        text_width = d.textlength(line, font=body_font)
-        x = (W - text_width) / 2
-        d.text((x, y), line, fill=BLACK, font=body_font)
-        y += line_height
+
+    for line in fact_lines:
+        line_width = d.textlength(line, font=fact_font)
+        d.text(((W-line_width)/2, y), line, fill=BLACK, font=fact_font)
+        y += fact_font.size + 3
+
+    if source_lines:
+        y += 5
+        for line in source_lines:
+            line_width = d.textlength(line, font=source_font)
+            d.text(((W-line_width)/2, y), line, fill=BLACK, font=source_font)
+            y += 13
 
     return img
 
