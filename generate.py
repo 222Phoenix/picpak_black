@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate a 400x300 PicPak weather card for Alameda, CA.
+Generate the refreshed 400x300 PicPak weather card for Alameda, CA.
 
 Uses the U.S. National Weather Service API (no API key required).
 Rotates the bottom section across five daily-fact sources.
