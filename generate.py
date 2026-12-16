@@ -444,10 +444,15 @@ def weather_icon(draw, x, y, kind, scale=1):
             draw.line((x-22*scale, yy, x+22*scale, yy), fill=BLACK, width=sw)
     else:
         cloud()
-        if k in ("rain", "storm"):
+        if k == "rain":
             for dx in (-15, 0, 15):
                 xx, yy = x+dx*scale, y+25*scale
                 draw.line((xx,yy,xx-4*scale,yy+8*scale), fill=BLACK, width=max(2,int(3*scale)))
+        if k == "storm":
+            points = [(x+3*scale,y+20*scale),(x-7*scale,y+34*scale),
+                      (x,y+33*scale),(x-5*scale,y+46*scale),
+                      (x+10*scale,y+28*scale),(x+2*scale,y+29*scale)]
+            draw.polygon(points, fill=YELLOW, outline=BLACK)
         if k == "snow":
             for dx in (-14, 0, 14):
                 xx, yy = x+dx*scale, y+29*scale
@@ -470,10 +475,10 @@ def icon_kind(period, short):
             return "night"
         if any(word in s for word in ("partly", "mostly")):
             return "night-cloud"
-    if any(word in s for word in ("sunny", "clear", "fair")):
-        return "sunny"
     if "partly" in s or "mostly sunny" in s:
         return "partly"
+    if any(word in s for word in ("sunny", "clear", "fair")):
+        return "sunny"
     return "cloudy"
 
 
