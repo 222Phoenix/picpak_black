@@ -52,3 +52,10 @@ python generate.py
 ```
 
 The generated image is written to `docs/weather.png`. Daily fact state is stored in `daily_fact.json` and `fact_history.json`.
+
+## Daily weather summary variant
+
+The separate `.github/workflows/daily-summary.yml` workflow generates a second card layout with the same weekday/date header, horizontal rules, and daily-fact footer as the original card. Its middle section has one icon for the day, the daily weather description, high and low temperatures, maximum UV index, and mean daytime relative humidity. It has no vertical dividers.
+
+Run **Daily PicPak Weather Summary** manually from GitHub Actions to generate `docs/summary.png` and an artifact preview. This is deliberately separate from the original daily workflow and does not automatically replace the card on the PicPak.
+
