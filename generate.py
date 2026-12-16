@@ -605,7 +605,7 @@ def draw_card(forecast, mode, content):
 
     fact_font = font(21, False)
     fact_lines = []
-    for size in range(21, 11, -1):
+    for size in range(21, 8, -1):
         candidate_font = font(size, False)
         candidate_lines = wrap_part(fact, candidate_font, max_width)
         fact_height = len(candidate_lines) * (size + 3)
@@ -615,7 +615,7 @@ def draw_card(forecast, mode, content):
             fact_lines = candidate_lines
             break
     if not fact_lines:
-        fact_font = font(12, False)
+        fact_font = font(9, False)
         fact_lines = wrap_part(fact, fact_font, max_width)
 
     fact_height = len(fact_lines) * (fact_font.size + 3)
