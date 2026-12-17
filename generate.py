@@ -68,7 +68,7 @@ def nws_forecast():
     # that can cause the same hourly period to be reused for multiple rows.
     pacific = ZoneInfo("America/Los_Angeles")
     today = datetime.now(pacific).date()
-    wanted = {"morning": 8, "noon": 12, "night": 21}
+    wanted = {"morning": 8, "noon": 14, "night": 21}
     result = {}
 
     candidates = []
@@ -500,7 +500,7 @@ def draw_card(forecast, mode, content):
     # three boxes without separate rounded rectangles.
     columns = [
         ("8 AM", "morning", 8, 136),
-        ("12 PM", "noon", 136, 264),
+        ("2 PM", "noon", 136, 264),
         ("9 PM", "night", 264, 392),
     ]
     for label, key, left, right in columns:
