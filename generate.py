@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate the refreshed 400x300 PicPak weather card for Alameda, CA.
+Middle forecast period is centered on 2 PM Pacific.
 
 Uses the U.S. National Weather Service API (no API key required).
 Rotates the bottom section across five daily-fact sources.
