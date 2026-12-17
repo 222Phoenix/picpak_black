@@ -562,7 +562,7 @@ def draw_card(forecast, mode, content):
         precip = p.get("precip")
         if precip is not None:
             rain_text = f"Rain {precip}%"
-            rf = font(10, False)
+            rf = font(14, False)
             rw = d.textlength(rain_text, font=rf)
             d.text((cx-rw/2, 207), rain_text, fill=BLACK, font=rf)
 
