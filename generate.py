@@ -564,7 +564,7 @@ def draw_card(forecast, mode, content):
             rain_text = f"Rain {precip}%"
             rf = font(14, False)
             rw = d.textlength(rain_text, font=rf)
-            d.text((cx-rw/2, 207), rain_text, fill=BLACK, font=rf)
+            d.text((cx-rw/2, 203), rain_text, fill=BLACK, font=rf)
 
     # Two dividers connect the header and lower horizontal rules.
     d.line((136, 54, 136, 222), fill=BLACK, width=2)
