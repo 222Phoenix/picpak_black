@@ -224,6 +224,13 @@
       "source": "Fun Fact of the Day",
       "date": "2026-12-21",
       "sha256": "b6b0a7cf07d676b42ee4904717abb63357523efae3a92392073092bca10416b2"
+    },
+    {
+      "text": "Thunder can only be heard about 10 miles from the lightning that made it.",
+      "author": "Who Knew Daily",
+      "source": "Who Knew Daily",
+      "date": "2026-12-22",
+      "sha256": "0cc25c7773d407d308607679ed171c9c9ba44838154bdf51ddfd3c5465417b10"
     }
   ]
 }
