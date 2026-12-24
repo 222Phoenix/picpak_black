@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-23",
+  "date": "2026-12-24",
   "fact": {
-    "text": "The longest baseball game went for 8 hours and 25 minutes.",
-    "author": "DailyFacts.org",
-    "source": "DailyFacts.org",
-    "date": "2026-12-23",
-    "sha256": "46712f690b3df1d153c55d94be87f01f056d46119a1fc1c791a2c33aed5a449f"
+    "text": "British intelligence investigated a 1944 crossword after several D-Day code names appeared among its answers.",
+    "author": "Dumb APIs",
+    "source": "Dumb APIs",
+    "date": "2026-12-24",
+    "sha256": "fc196596867cfe20b3b7a66364f156de287b69c10d4251958541c90e7ee28b70"
   }
 }
