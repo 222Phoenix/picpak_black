@@ -179,7 +179,7 @@ jobs:
           {
             "image_url": "$IMAGE_URL",
             "type": "rendered",
-            "dither": "auto"
+            "dither": "skip"
           }
           JSON
           )"
