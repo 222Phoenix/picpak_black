@@ -22,12 +22,11 @@ GitHub scheduled workflows can be delayed. The separate `.github/workflows/weath
 
 The daily workflow retains **30 calendar days** of versioned weather-card images named `docs/weather-YYYY-MM-DD-*.png`. During a successful generation run, it deletes versioned cards dated earlier than the 30-day window and commits those deletions to the repository.
 
-The rolling files `docs/daily.png` and `docs/weather.png`, plus `docs/latest.json`, are kept as current pointers and are not removed by this cleanup.
+The generator output `docs/weather.png` and `docs/latest.json` are kept as current pointers and are not removed by this cleanup.
 
 ## GitHub Pages URLs
 
-- Current card: [daily.png](https://222phoenix.github.io/picpak_black/daily.png)
-- Latest version metadata: [latest.json](https://222phoenix.github.io/picpak_black/latest.json)
+- Latest version metadata: [latest.json](https://222phoenix.github.io/picpak_black/latest.json), which points to the current versioned card image.
 
 ## Required GitHub Actions secret
 
