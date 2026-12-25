@@ -22,10 +22,11 @@ GitHub scheduled workflows can be delayed. The separate `.github/workflows/weath
 
 The daily workflow retains **30 calendar days** of versioned weather-card images named `docs/weather-YYYY-MM-DD-*.png`. During a successful generation run, it deletes versioned cards dated earlier than the 30-day window and commits those deletions to the repository.
 
-The generator output `docs/weather.png` and `docs/latest.json` are kept as current pointers and are not removed by this cleanup.
+The rolling files `docs/daily.png` and `docs/weather.png`, plus `docs/latest.json`, are kept as current pointers and are not removed by this cleanup.
 
 ## GitHub Pages URLs
 
+- Current card: [daily.png](https://222phoenix.github.io/picpak_black/daily.png)
 - Latest version metadata: [latest.json](https://222phoenix.github.io/picpak_black/latest.json), which points to the current versioned card image.
 
 ## Required GitHub Actions secret
@@ -52,9 +53,5 @@ python generate.py
 
 The generated image is written to `docs/weather.png`. Daily fact state is stored in `daily_fact.json` and `fact_history.json`.
 
-## Daily weather summary variant
 
-The separate `.github/workflows/daily-summary.yml` workflow generates a second card layout with the same weekday/date header, horizontal rules, and daily-fact footer as the original card. Its middle section has one icon for the day, the daily weather description, high and low temperatures, maximum UV index, and mean daytime relative humidity. It has no vertical dividers.
-
-Run **Daily PicPak Weather Summary** manually from GitHub Actions to generate `docs/summary.png` and an artifact preview. This is deliberately separate from the original daily workflow and does not automatically replace the card on the PicPak.
-
+The optional summary-card generator and `docs/summary.png` are no longer part of this repository. Only the three-period daily card is maintained.
