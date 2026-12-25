@@ -22,9 +22,9 @@ from PIL import Image, ImageDraw, ImageFont
 W, H = 400, 300
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
-PALE_YELLOW = (255, 247, 204)
+PALE_YELLOW = WHITE  # Keep every pixel within the PicPak four-color palette
 RED = (220, 0, 0)
-YELLOW = (255, 195, 0)
+YELLOW = (255, 255, 0)  # PicPak palette yellow
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "docs" / "weather.png"
@@ -526,10 +526,10 @@ def draw_card(forecast, mode, content):
         # Choose the largest font that keeps every word inside this forecast column.
         condition_width = right-left-14
         words = p["short"].split()
-        sf = font(14, False)
+        sf = font(14, True)
         desc_lines = []
         for size in range(14, 8, -1):
-            candidate_font = font(size, False)
+            candidate_font = font(size, True)
             candidate_lines = []
             line = ""
             fits = True
@@ -552,7 +552,7 @@ def draw_card(forecast, mode, content):
                 break
         if not desc_lines:
             # Last-resort fallback for unusually long NWS descriptions.
-            sf = font(9, False)
+            sf = font(9, True)
             desc_lines = [p["short"][:24]]
         for i, desc in enumerate(desc_lines):
             dw = d.textlength(desc, font=sf)
@@ -562,7 +562,7 @@ def draw_card(forecast, mode, content):
         precip = p.get("precip")
         if precip is not None:
             rain_text = f"Rain {precip}%"
-            rf = font(14, False)
+            rf = font(14, True)
             rw = d.textlength(rain_text, font=rf)
             d.text((cx-rw/2, 203), rain_text, fill=BLACK, font=rf)
 
@@ -635,6 +635,19 @@ def draw_card(forecast, mode, content):
             line_width = d.textlength(line, font=source_font)
             d.text(((W-line_width)/2, y), line, fill=BLACK, font=source_font)
             y += 13
+
+    # Map antialiased glyph-edge pixels to the nearest supported display color.
+    # This removes gray fringe pixels so the uploaded PNG is pixel-exact and
+    # PicPak does not need to dither the text.
+    palette = (BLACK, WHITE, YELLOW, RED)
+    pixels = img.load()
+    for py in range(H):
+        for px in range(W):
+            pixel = pixels[px, py]
+            pixels[px, py] = min(
+                palette,
+                key=lambda color: sum((pixel[channel] - color[channel]) ** 2 for channel in range(3)),
+            )
 
     return img
 
