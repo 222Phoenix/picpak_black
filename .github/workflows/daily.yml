@@ -48,7 +48,8 @@ jobs:
           if { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "repository_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; } &&
              [ "$LATEST_DATE" = "$DATE" ] &&
              [ "$DEPLOYED_DATE" = "$DATE" ] &&
-             [ -n "$IMAGE_FILE" ] && [ -s "$IMAGE_FILE" ]; then
+             [ -n "$IMAGE_FILE" ] && [ -s "$IMAGE_FILE" ] &&
+             [ -s docs/daily.png ]; then
             echo "Today's card is already deployed and its files are present."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
@@ -72,6 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           python generate.py
+          cp docs/weather.png docs/daily.png
 
       - name: Create image version and latest pointer
         if: steps.due.outputs.run == 'true'
