@@ -23,7 +23,7 @@ W, H = 400, 300
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
 PALE_YELLOW = WHITE  # Keep every pixel within the PicPak four-color palette
-RED = (220, 0, 0)
+RED = (255, 0, 0)
 YELLOW = (255, 255, 0)  # PicPak palette yellow
 
 ROOT = Path(__file__).resolve().parent
@@ -486,6 +486,8 @@ def icon_kind(period, short):
 def draw_card(forecast, mode, content):
     img = Image.new("RGB", (W, H), PALE_YELLOW)
     d = ImageDraw.Draw(img)
+    # Rasterize text directly to solid pixels, not antialiased gray edges.
+    d.fontmode = "1"
 
     # Header
     from zoneinfo import ZoneInfo
@@ -511,7 +513,7 @@ def draw_card(forecast, mode, content):
         # Period label
         lf = fit_text(d, label, right-left-12, 15, True, 11)
         lb = d.textbbox((0, 0), label, font=lf)
-        d.text((cx-(lb[2]-lb[0])/2, 61), label, fill=BLACK, font=lf)
+        d.text((cx-(lb[2]+lb[0])/2, 61), label, fill=BLACK, font=lf)
 
         # Weather icon centered in its own column
         weather_icon(d, cx, 109, icon_kind(key, p["short"]), 0.82)
@@ -520,7 +522,7 @@ def draw_card(forecast, mode, content):
         temp_text = f'{p["temp"]}°{p["unit"]}'
         tf = fit_text(d, temp_text, right-left-12, 25, True, 17)
         tb = d.textbbox((0, 0), temp_text, font=tf)
-        d.text((cx-(tb[2]-tb[0])/2, 138), temp_text, fill=BLACK, font=tf)
+        d.text((cx-(tb[2]+tb[0])/2, 138), temp_text, fill=BLACK, font=tf)
 
         # Use a larger condition label, wrapping to at most two centered lines.
         # Choose the largest font that keeps every word inside this forecast column.
@@ -601,26 +603,26 @@ def draw_card(forecast, mode, content):
     max_width = 372
     fact = content["text"]
     author = content.get("author", "")
-    source_font = font(10, False) if author else None
+    source_font = font(11, True) if author else None
     source_lines = wrap_part(f"— {author}", source_font, max_width) if author else []
 
-    fact_font = font(21, False)
+    fact_font = font(21, True)
     fact_lines = []
     for size in range(21, 8, -1):
-        candidate_font = font(size, False)
+        candidate_font = font(size, True)
         candidate_lines = wrap_part(fact, candidate_font, max_width)
         fact_height = len(candidate_lines) * (size + 3)
-        source_height = len(source_lines) * 13 + (5 if source_lines else 0)
+        source_height = len(source_lines) * 14 + (5 if source_lines else 0)
         if fact_height + source_height <= available_bottom - available_top:
             fact_font = candidate_font
             fact_lines = candidate_lines
             break
     if not fact_lines:
-        fact_font = font(9, False)
+        fact_font = font(9, True)
         fact_lines = wrap_part(fact, fact_font, max_width)
 
     fact_height = len(fact_lines) * (fact_font.size + 3)
-    source_height = len(source_lines) * 13 + (5 if source_lines else 0)
+    source_height = len(source_lines) * 14 + (5 if source_lines else 0)
     total_height = fact_height + source_height
     y = available_top + max(0, (available_bottom - available_top - total_height) // 2)
 
@@ -634,7 +636,7 @@ def draw_card(forecast, mode, content):
         for line in source_lines:
             line_width = d.textlength(line, font=source_font)
             d.text(((W-line_width)/2, y), line, fill=BLACK, font=source_font)
-            y += 13
+            y += 14
 
     # Map antialiased glyph-edge pixels to the nearest supported display color.
     # This removes gray fringe pixels so the uploaded PNG is pixel-exact and
