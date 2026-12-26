@@ -252,6 +252,13 @@
       "source": "Fun Fact of the Day",
       "date": "2026-12-25",
       "sha256": "6f5f8ec4203af4987dc2259e352fb09991306b04d4df9595b5997bfad807c497"
+    },
+    {
+      "text": "Vanilla beans are the product of the world's only fruit-producing orchid, the Vanilla planifolia.",
+      "author": "Fun Fact of the Day",
+      "source": "Fun Fact of the Day",
+      "date": "2026-12-26",
+      "sha256": "88c7505ceab069c17dc27e164c9a8c4458883093bcb4fe362165690469176e6a"
     }
   ]
 }
