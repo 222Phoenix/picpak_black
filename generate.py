@@ -516,13 +516,13 @@ def draw_card(forecast, mode, content):
         d.text((cx-(lb[2]+lb[0])/2, 61), label, fill=BLACK, font=lf)
 
         # Weather icon centered in its own column
-        weather_icon(d, cx, 109, icon_kind(key, p["short"]), 0.82)
+        weather_icon(d, cx, 105, icon_kind(key, p["short"]), 0.82)
 
         # Prominent centered temperature
         temp_text = f'{p["temp"]}°{p["unit"]}'
         tf = fit_text(d, temp_text, right-left-12, 25, True, 17)
         tb = d.textbbox((0, 0), temp_text, font=tf)
-        d.text((cx-(tb[2]+tb[0])/2, 138), temp_text, fill=BLACK, font=tf)
+        d.text((cx-(tb[2]+tb[0])/2, 134), temp_text, fill=BLACK, font=tf)
 
         # Use a larger condition label, wrapping to at most two centered lines.
         # Choose the largest font that keeps every word inside this forecast column.
@@ -558,7 +558,7 @@ def draw_card(forecast, mode, content):
             desc_lines = [p["short"][:24]]
         for i, desc in enumerate(desc_lines):
             dw = d.textlength(desc, font=sf)
-            d.text((cx-dw/2, 170+i*16), desc, fill=BLACK, font=sf)
+            d.text((cx-dw/2, 166+i*16), desc, fill=BLACK, font=sf)
 
         # Hourly probability of precipitation from the NWS forecast.
         precip = p.get("precip")
