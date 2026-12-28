@@ -40,43 +40,50 @@ jobs:
           DEPLOYED_DATE="$(cat .github/last-deployed-date 2>/dev/null || true)"
           LATEST_DATE=""
           IMAGE_FILE=""
+          GENERATE=true
           if [ -f docs/latest.json ]; then
             LATEST_DATE="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("date", ""))')"
             IMAGE_URL="$(python -c 'import json; print(json.load(open("docs/latest.json")).get("image", ""))')"
             IMAGE_FILE="docs/${IMAGE_URL##*/}"
           fi
-          if { [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$GITHUB_EVENT_NAME" = "repository_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "push" ]; } &&
-             [ "$LATEST_DATE" = "$DATE" ] &&
-             [ "$DEPLOYED_DATE" = "$DATE" ] &&
+          if [ "$LATEST_DATE" = "$DATE" ] && [ -n "$IMAGE_FILE" ] &&
+             [ -s "$IMAGE_FILE" ] && [ -s docs/daily.png ]; then
+            GENERATE=false
+            echo "Today's generated card already exists; reuse it for publishing."
+          else
+            echo "Today's card needs generation."
+          fi
+          if [ "$LATEST_DATE" = "$DATE" ] && [ "$DEPLOYED_DATE" = "$DATE" ] &&
              [ -n "$IMAGE_FILE" ] && [ -s "$IMAGE_FILE" ] &&
              [ -s docs/daily.png ]; then
             echo "Today's card is already deployed and its files are present."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Today's card needs generation or deployment."
+            echo "Today's card needs publishing."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
+          echo "generate=$GENERATE" >> "$GITHUB_OUTPUT"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
 
       - name: Set up Python
-        if: steps.due.outputs.run == 'true'
+        if: steps.due.outputs.generate == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install Pillow
-        if: steps.due.outputs.run == 'true'
+        if: steps.due.outputs.generate == 'true'
         run: pip install Pillow
 
       - name: Generate today's card
-        if: steps.due.outputs.run == 'true'
+        if: steps.due.outputs.generate == 'true'
         run: |
           set -euo pipefail
           python generate.py
           cp docs/weather.png docs/daily.png
 
       - name: Create image version and latest pointer
-        if: steps.due.outputs.run == 'true'
+        if: steps.due.outputs.generate == 'true'
         run: |
           set -euo pipefail
           DATE="${{ steps.due.outputs.date }}"
@@ -93,7 +100,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Keep only the latest 30 days of generated cards
-        if: steps.due.outputs.run == 'true'
+        if: steps.due.outputs.generate == 'true'
         run: |
           set -euo pipefail
           python - "${{ steps.due.outputs.date }}" <<'PY'
@@ -112,7 +119,7 @@ jobs:
           PY
 
       - name: Commit generated card
-        if: steps.due.outputs.run == 'true'
+        if: steps.due.outputs.generate == 'true'
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -168,39 +175,83 @@ jobs:
           RESPONSE="$(mktemp)"
           trap 'rm -f "$RESPONSE"' EXIT
 
-          HTTP_CODE="$(curl -sS --connect-timeout 10 --max-time 60 \
-            -o "$RESPONSE" -w '%{http_code}' \
-            "$PICPAK_API_BASE/v1/open/contents/image" \
-            -H "Authorization: Bearer $PICPAK_API_KEY" \
-            -H "Content-Type: application/json" \
-            -H "Idempotency-Key: daily-weather-$DATE-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            -H "User-Agent: picpak_black-github-actions/1.0" \
-            --data-binary @- <<JSON
+          # Keep the idempotency key stable across scheduled retries and manual
+          # reruns so an accepted upload cannot create duplicate daily cards.
+          IDEMPOTENCY_KEY="daily-weather-$DATE"
+          DELAYS=(15 30 60 120 180)
+          SUCCESS=false
+
+          for ATTEMPT in 1 2 3 4 5 6; do
+            echo "PicPak upload attempt $ATTEMPT/6 for $DATE"
+            HTTP_CODE="000"
+            CURL_OK=true
+            if ! HTTP_CODE="$(curl -sS --connect-timeout 15 --max-time 90 \
+              -o "$RESPONSE" -w '%{http_code}' \
+              "$PICPAK_API_BASE/v1/open/contents/image" \
+              -H "Authorization: Bearer $PICPAK_API_KEY" \
+              -H "Content-Type: application/json" \
+              -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
+              -H "User-Agent: picpak_black-github-actions/1.1" \
+              --data-binary @- <<JSON
           {
             "image_url": "$IMAGE_URL",
             "type": "rendered",
             "dither": "skip"
           }
           JSON
-          )"
+            )"; then
+              CURL_OK=false
+            fi
 
-          if [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "201" ]; then
-            echo "PicPak returned HTTP $HTTP_CODE." >&2
-            cat "$RESPONSE" >&2
-            exit 1
-          fi
-
-          python - "$RESPONSE" <<'PY'
+            if [ "$CURL_OK" = true ] && { [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "201" ]; }; then
+              APP_CODE="$(python - "$RESPONSE" <<'PY'
+          import json, sys
+          try:
+              with open(sys.argv[1], encoding="utf-8") as f:
+                  result = json.load(f)
+              print(result.get("err_code", 0))
+          except Exception:
+              print("INVALID_JSON")
+          PY
+              )"
+              if [ "$APP_CODE" = "0" ]; then
+                python - "$RESPONSE" <<'PY'
           import json, sys
           with open(sys.argv[1], encoding="utf-8") as f:
               result = json.load(f)
-          if result.get("err_code", 0) != 0:
-              raise SystemExit("PicPak API error {}: {}".format(
-                  result.get("err_code"), result.get("err_msg", "unknown error")))
-          data = result.get("data", {})
+          data = result.get("data") or {}
           print("PicPak accepted daily weather card: content_id={}, slot={}, status={}".format(
               data.get("content_id"), data.get("slot_no"), data.get("status")))
           PY
+                SUCCESS=true
+                break
+              fi
+              if [ "$APP_CODE" != "41015" ]; then
+                echo "Non-retryable PicPak application error (err_code=$APP_CODE):" >&2
+                cat "$RESPONSE" >&2
+                exit 1
+              fi
+              echo "PicPak could not fetch the image yet (err_code=41015)." >&2
+            elif [ "$HTTP_CODE" = "429" ] || [[ "$HTTP_CODE" =~ ^5[0-9][0-9]$ ]] || [ "$HTTP_CODE" = "000" ]; then
+              echo "Transient PicPak/transport HTTP status $HTTP_CODE." >&2
+              cat "$RESPONSE" >&2 || true
+            else
+              echo "Non-retryable PicPak HTTP status $HTTP_CODE." >&2
+              cat "$RESPONSE" >&2 || true
+              exit 1
+            fi
+
+            if [ "$ATTEMPT" -lt 6 ]; then
+              DELAY="${DELAYS[$((ATTEMPT-1))]}"
+              echo "Retrying in $DELAY seconds."
+              sleep "$DELAY"
+            fi
+          done
+
+          if [ "$SUCCESS" != true ]; then
+            echo "PicPak upload failed after 6 attempts; the next scheduled workflow will retry." >&2
+            exit 1
+          fi
 
       - name: Record successful deployment
         if: steps.due.outputs.run == 'true'
