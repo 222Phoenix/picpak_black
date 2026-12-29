@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 W, H = 400, 300
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
-PALE_YELLOW = WHITE  # Keep every pixel within the PicPak four-color palette
+PALE_YELLOW = (255, 255, 220)  # Pale yellow, simulated with sparse yellow/white pixels
 RED = (255, 0, 0)
 YELLOW = (255, 255, 0)  # PicPak palette yellow
 
@@ -638,18 +638,27 @@ def draw_card(forecast, mode, content):
             d.text(((W-line_width)/2, y), line, fill=BLACK, font=source_font)
             y += 14
 
-    # Map antialiased glyph-edge pixels to the nearest supported display color.
-    # This removes gray fringe pixels so the uploaded PNG is pixel-exact and
-    # PicPak does not need to dither the text.
+    # Simulate a pale yellow background using a sparse ordered pattern of
+    # the device's actual yellow and white inks. Keep all foreground text and
+    # linework snapped to solid palette colors so glyph edges stay crisp.
     palette = (BLACK, WHITE, YELLOW, RED)
+    bayer4 = (
+        (0, 8, 2, 10),
+        (12, 4, 14, 6),
+        (3, 11, 1, 9),
+        (15, 7, 13, 5),
+    )
     pixels = img.load()
     for py in range(H):
         for px in range(W):
             pixel = pixels[px, py]
-            pixels[px, py] = min(
-                palette,
-                key=lambda color: sum((pixel[channel] - color[channel]) ** 2 for channel in range(3)),
-            )
+            if pixel == PALE_YELLOW:
+                pixels[px, py] = YELLOW if bayer4[py % 4][px % 4] < 3 else WHITE
+            else:
+                pixels[px, py] = min(
+                    palette,
+                    key=lambda color: sum((pixel[channel] - color[channel]) ** 2 for channel in range(3)),
+                )
 
     return img
 
