@@ -524,41 +524,29 @@ def draw_card(forecast, mode, content):
         tb = d.textbbox((0, 0), temp_text, font=tf)
         d.text((cx-(tb[2]+tb[0])/2, 134), temp_text, fill=BLACK, font=tf)
 
-        # Use a larger condition label, wrapping to at most two centered lines.
-        # Choose the largest font that keeps every word inside this forecast column.
+        # Keep every condition on one line. Remove low-value NWS qualifiers
+        # while preserving the main weather condition (e.g. "Light Rain Likely"
+        # becomes "Light Rain").
         condition_width = right-left-14
-        words = p["short"].split()
-        sf = font(14, True)
-        desc_lines = []
-        for size in range(14, 8, -1):
-            candidate_font = font(size, True)
-            candidate_lines = []
-            line = ""
-            fits = True
-            for word in words:
-                if d.textlength(word, font=candidate_font) > condition_width:
-                    fits = False
-                    break
-                trial = (line + " " + word).strip()
-                if d.textlength(trial, font=candidate_font) <= condition_width:
-                    line = trial
-                else:
-                    if line:
-                        candidate_lines.append(line)
-                    line = word
-            if line:
-                candidate_lines.append(line)
-            if fits and len(candidate_lines) <= 2:
-                sf = candidate_font
-                desc_lines = candidate_lines
-                break
-        if not desc_lines:
-            # Last-resort fallback for unusually long NWS descriptions.
-            sf = font(9, True)
-            desc_lines = [p["short"][:24]]
-        for i, desc in enumerate(desc_lines):
-            dw = d.textlength(desc, font=sf)
-            d.text((cx-dw/2, 166+i*16), desc, fill=BLACK, font=sf)
+        desc = p["short"].strip()
+        lower = desc.lower()
+        if "thunder" in lower or "t-storm" in lower:
+            desc = "Storms"
+        else:
+            import re
+            desc = re.sub(
+                r"\\b(chance of|chance|likely|possible|scattered|isolated|"
+                r"occasional|patchy|areas of|periods of|intermittent|"
+                r"slight chance of|slight chance|and)\\b",
+                " ", desc, flags=re.IGNORECASE
+            )
+            desc = re.sub(r"\\s+", " ", desc).strip(" ,")
+        sf = fit_text(d, desc, condition_width, 14, True, 8)
+        # Absolute fallback: clip by characters until the label fits.
+        while desc and d.textlength(desc, font=sf) > condition_width:
+            desc = desc[:-1].rstrip()
+        dw = d.textlength(desc, font=sf)
+        d.text((cx-dw/2, 166), desc, fill=BLACK, font=sf)
 
         # Hourly probability of precipitation from the NWS forecast.
         precip = p.get("precip")
