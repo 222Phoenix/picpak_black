@@ -1,10 +1,10 @@
 {
-  "date": "2026-12-30",
+  "date": "2026-12-31",
   "fact": {
-    "text": "A new skyscraper is built in China every five days.",
+    "text": "## In Germany, it is illegal to run out of fuel on highways.",
     "author": "Fun Fact of the Day",
     "source": "Fun Fact of the Day",
-    "date": "2026-12-30",
-    "sha256": "0f5dee96ec2ebbabd41cc75a5ad61ad8cd825a8dd8ccd864502840846f9b29a9"
+    "date": "2026-12-31",
+    "sha256": "e4af6ac04b4e187ace67a7fdc6ba08883818fdb8114286c1ef30128cb8660fb4"
   }
 }
