@@ -64,6 +64,16 @@ def nws_forecast():
     forecast_url = point["properties"]["forecastHourly"]
     hourly = get_json(forecast_url)["properties"]["periods"]
 
+    # Open-Meteo supplies the daily maximum UV index; NWS hourly periods
+    # do not consistently include UV data.
+    uv_data = get_json(
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={LAT}&longitude={LON}"
+        "&daily=uv_index_max&timezone=America%2FLos_Angeles&forecast_days=1"
+    )
+    uv_values = uv_data.get("daily", {}).get("uv_index_max", [])
+    max_uv = uv_values[0] if uv_values and uv_values[0] is not None else None
+
     # Use the closest NWS hourly forecast to 8 AM, noon, and 9 PM
     # in Alameda local time. Do not require an arbitrary +/-2 hour window;
     # that can cause the same hourly period to be reused for multiple rows.
@@ -90,6 +100,7 @@ def nws_forecast():
             "short": period["shortForecast"],
             "isDaytime": period["isDaytime"],
             "precip": (period.get("probabilityOfPrecipitation") or {}).get("value"),
+            "uv_max": max_uv,
         }
 
     return result
@@ -524,37 +535,20 @@ def draw_card(forecast, mode, content):
         tb = d.textbbox((0, 0), temp_text, font=tf)
         d.text((cx-(tb[2]+tb[0])/2, 134), temp_text, fill=BLACK, font=tf)
 
-        # Keep every condition on one line. Remove low-value NWS qualifiers
-        # while preserving the main weather condition (e.g. "Light Rain Likely"
-        # becomes "Light Rain").
-        condition_width = right-left-14
-        desc = p["short"].strip()
-        lower = desc.lower()
-        if "thunder" in lower or "t-storm" in lower:
-            desc = "Storms"
-        else:
-            import re
-            desc = re.sub(
-                r"\\b(chance of|chance|likely|possible|scattered|isolated|"
-                r"occasional|patchy|areas of|periods of|intermittent|"
-                r"slight chance of|slight chance|and)\\b",
-                " ", desc, flags=re.IGNORECASE
-            )
-            desc = re.sub(r"\\s+", " ", desc).strip(" ,")
-        sf = fit_text(d, desc, condition_width, 14, True, 8)
-        # Absolute fallback: clip by characters until the label fits.
-        while desc and d.textlength(desc, font=sf) > condition_width:
-            desc = desc[:-1].rstrip()
-        dw = d.textlength(desc, font=sf)
-        d.text((cx-dw/2, 166), desc, fill=BLACK, font=sf)
+        # Daily maximum UV index, followed by hourly precipitation chance.
+        uv_max = p.get("uv_max")
+        if uv_max is not None:
+            uv_text = f"Max UV {uv_max:g}"
+            uv_font = fit_text(d, uv_text, condition_width, 13, True, 9)
+            uv_width = d.textlength(uv_text, font=uv_font)
+            d.text((cx-uv_width/2, 178), uv_text, fill=BLACK, font=uv_font)
 
-        # Hourly probability of precipitation from the NWS forecast.
         precip = p.get("precip")
         if precip is not None:
             rain_text = f"Rain {precip}%"
-            rf = font(14, True)
+            rf = fit_text(d, rain_text, condition_width, 13, True, 9)
             rw = d.textlength(rain_text, font=rf)
-            d.text((cx-rw/2, 203), rain_text, fill=BLACK, font=rf)
+            d.text((cx-rw/2, 200), rain_text, fill=BLACK, font=rf)
 
     # Two dividers connect the header and lower horizontal rules.
     d.line((136, 54, 136, 222), fill=BLACK, width=2)
