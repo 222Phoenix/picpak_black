@@ -64,15 +64,16 @@ def nws_forecast():
     forecast_url = point["properties"]["forecastHourly"]
     hourly = get_json(forecast_url)["properties"]["periods"]
 
-    # Open-Meteo supplies the daily maximum UV index; NWS hourly periods
+    # Open-Meteo supplies hourly UV index values; NWS hourly periods
     # do not consistently include UV data.
     uv_data = get_json(
         "https://api.open-meteo.com/v1/forecast"
         f"?latitude={LAT}&longitude={LON}"
-        "&daily=uv_index_max&timezone=America%2FLos_Angeles&forecast_days=1"
+        "&hourly=uv_index&timezone=America%2FLos_Angeles&forecast_days=2"
     )
-    uv_values = uv_data.get("daily", {}).get("uv_index_max", [])
-    max_uv = uv_values[0] if uv_values and uv_values[0] is not None else None
+    uv_times = uv_data.get("hourly", {}).get("time", [])
+    uv_values = uv_data.get("hourly", {}).get("uv_index", [])
+    uv_by_time = dict(zip(uv_times, uv_values))
 
     # Use the closest NWS hourly forecast to 8 AM, noon, and 9 PM
     # in Alameda local time. Do not require an arbitrary +/-2 hour window;
@@ -94,13 +95,15 @@ def nws_forecast():
 
     for name, target in wanted.items():
         _, period = min(candidates, key=lambda x: abs(x[0] - target))
+        period_local = datetime.fromisoformat(period["startTime"].replace("Z", "+00:00")).astimezone(pacific)
+        uv_key = period_local.strftime("%Y-%m-%dT%H:00")
         result[name] = {
             "temp": period["temperature"],
             "unit": period["temperatureUnit"],
             "short": period["shortForecast"],
             "isDaytime": period["isDaytime"],
             "precip": (period.get("probabilityOfPrecipitation") or {}).get("value"),
-            "uv_max": max_uv,
+            "uv": uv_by_time.get(uv_key),
         }
 
     return result
@@ -535,10 +538,10 @@ def draw_card(forecast, mode, content):
         tb = d.textbbox((0, 0), temp_text, font=tf)
         d.text((cx-(tb[2]+tb[0])/2, 134), temp_text, fill=BLACK, font=tf)
 
-        # Daily maximum UV index, followed by hourly precipitation chance.
-        uv_max = p.get("uv_max")
-        if uv_max is not None:
-            uv_text = f"Max UV {uv_max:g}"
+        # Hourly UV index for this forecast period.
+        uv = p.get("uv")
+        if uv is not None:
+            uv_text = f"UV {uv:g}"
             uv_font = fit_text(d, uv_text, condition_width, 13, True, 9)
             uv_width = d.textlength(uv_text, font=uv_font)
             d.text((cx-uv_width/2, 178), uv_text, fill=BLACK, font=uv_font)
