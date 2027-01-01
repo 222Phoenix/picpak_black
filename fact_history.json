@@ -294,6 +294,13 @@
       "source": "Fun Fact of the Day",
       "date": "2026-12-31",
       "sha256": "e4af6ac04b4e187ace67a7fdc6ba08883818fdb8114286c1ef30128cb8660fb4"
+    },
+    {
+      "text": "The biggest US note ever printed was a $100,000 Gold Certificate, and the public never got to use it.",
+      "author": "Who Knew Daily",
+      "source": "Who Knew Daily",
+      "date": "2027-01-01",
+      "sha256": "758da1799a5bc32d1ce48d8805314a2238bd37677d60a82c4e2ef87c787f8d77"
     }
   ]
 }
