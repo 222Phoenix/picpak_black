@@ -266,6 +266,46 @@ def fact_fingerprint(text):
     return hashlib.sha256(normalize_fact(text).encode("utf-8")).hexdigest()
 
 
+def is_valid_fact(candidate):
+    """Reject page chrome, marketing copy, and obvious non-factual filler."""
+    if not isinstance(candidate, dict):
+        return False
+    text = clean_html(candidate.get("text", ""))
+    normalized = normalize_fact(text)
+    if len(text) < 35 or len(text) > 220 or len(normalized.split()) < 6:
+        return False
+
+    # These phrases describe the publisher or invite engagement; they are
+    # not facts about the world. Keep this centralized so every provider and
+    # persisted daily item receives the same validation.
+    promotional_phrases = (
+        "a new fact every day",
+        "thousands more to explore",
+        "whenever curiosity strikes",
+        "discover amazing facts",
+        "facts learned today",
+        "browse categories",
+        "browse our",
+        "read more",
+        "click here",
+        "subscribe",
+        "follow us",
+        "join our",
+        "welcome to",
+        "explore our",
+        "check out our",
+        "sign up",
+        "share this",
+    )
+    if any(phrase in normalized for phrase in promotional_phrases):
+        return False
+    if re.match(r"^(?:daily facts?|fun fact(?:s)?|fact of the day)\b", normalized):
+        return False
+    if text.startswith("#") or text.lower().startswith(("advertisement", "sponsored:")):
+        return False
+    return True
+
+
 def load_fact_history():
     if not FACT_HISTORY.exists():
         return []
@@ -328,9 +368,10 @@ def choose_fresh_fact():
             raise RuntimeError(f"Could not read daily fact: {DAILY_FACT}") from exc
         if saved.get("date") == today_text and isinstance(saved.get("fact"), dict):
             candidate = saved["fact"]
-            if candidate.get("text"):
+            if is_valid_fact(candidate):
                 print(f"Reusing saved daily fact for {today_text}: {candidate['text']}")
                 return "fact", candidate
+            print(f"Discarding invalid saved daily fact for {today_text}: {candidate.get('text', '')}")
 
     history = load_fact_history()
     first = today.toordinal() % len(FACT_SOURCES)
@@ -346,6 +387,9 @@ def choose_fresh_fact():
             continue
 
         for candidate in candidates:
+            if not is_valid_fact(candidate):
+                print(f"Rejected non-fact from {source_name}: {candidate.get('text', '')}")
+                continue
             if is_duplicate_fact(candidate, history):
                 continue
             candidate["date"] = today_text
