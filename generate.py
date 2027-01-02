@@ -542,14 +542,14 @@ def draw_card(forecast, mode, content):
         uv = p.get("uv")
         if uv is not None:
             uv_text = f"UV {uv:g}"
-            uv_font = fit_text(d, uv_text, condition_width, 13, True, 9)
+            uv_font = fit_text(d, uv_text, right-left-12, 13, True, 9)
             uv_width = d.textlength(uv_text, font=uv_font)
             d.text((cx-uv_width/2, 178), uv_text, fill=BLACK, font=uv_font)
 
         precip = p.get("precip")
         if precip is not None:
             rain_text = f"Rain {precip}%"
-            rf = fit_text(d, rain_text, condition_width, 13, True, 9)
+            rf = fit_text(d, rain_text, right-left-12, 13, True, 9)
             rw = d.textlength(rain_text, font=rf)
             d.text((cx-rw/2, 200), rain_text, fill=BLACK, font=rf)
 
