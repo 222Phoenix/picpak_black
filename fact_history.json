@@ -301,6 +301,13 @@
       "source": "Who Knew Daily",
       "date": "2027-01-01",
       "sha256": "758da1799a5bc32d1ce48d8805314a2238bd37677d60a82c4e2ef87c787f8d77"
+    },
+    {
+      "text": "A new fact every day, plus thousands more to explore whenever curiosity strikes.",
+      "author": "DailyFacts.org",
+      "source": "DailyFacts.org",
+      "date": "2027-01-02",
+      "sha256": "e9aaa5fe4c7f4563bea132828379b1a5015fdd7163ef1f3608c1c25fd0359a51"
     }
   ]
 }
